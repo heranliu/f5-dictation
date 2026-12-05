@@ -46,6 +46,11 @@ if arguments.contains("--login-status") {
     exit(0)
 }
 
+if arguments.contains("--status") {
+    print("mode=\(DictationMode.current.rawValue) accessibility=\(AXIsProcessTrusted()) globalShortcutReady=\(GlobalRelay.ready())")
+    exit(0)
+}
+
 if arguments.contains("--enable-login") {
     do {
         if SMAppService.mainApp.status != .enabled { try SMAppService.mainApp.register() }
@@ -68,5 +73,37 @@ if arguments.contains("--disable-login") {
     }
 }
 
-guard AXIsProcessTrusted(), listener.start() else { exit(1) }
+application.setActivationPolicy(.accessory)
+// During an upgrade, the old listener can keep handling F5 while macOS
+// waits for the user to authorize the locally signed replacement.
+let previousInstances = arguments.contains("--upgrade")
+    ? NSRunningApplication.runningApplications(withBundleIdentifier: Bundle.main.bundleIdentifier ?? "")
+        .filter { $0.processIdentifier != getpid() && $0.bundleURL?.standardizedFileURL == Bundle.main.bundleURL.standardizedFileURL }
+    : []
+let menu = ModeSettingsMenu(allowModeChange: { mode in
+    if mode == .global && !GlobalRelay.ready() {
+        showGlobalSetup()
+        return false
+    }
+    return true
+}, openGlobalSettings: showGlobalSetup)
+
+func enableListener() -> Bool {
+    let ready = AXIsProcessTrusted() && listener.start()
+    menu.setListenerReady(ready)
+    if ready {
+        for previous in previousInstances where !previous.isTerminated {
+            kill(previous.processIdentifier, SIGTERM)
+        }
+    }
+    return ready
+}
+
+// A locally signed update can require a fresh Accessibility grant. Keep the
+// menu usable and stop checking as soon as the event tap is installed.
+if !enableListener() {
+    Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { timer in
+        if enableListener() { timer.invalidate() }
+    }
+}
 application.run()

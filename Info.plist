@@ -7,8 +7,8 @@
     <key>CFBundleIdentifier</key><string>local.fivekey.Dictation</string>
     <key>CFBundleExecutable</key><string>F5Dictation</string>
     <key>CFBundlePackageType</key><string>APPL</string>
-    <key>CFBundleShortVersionString</key><string>1.0</string>
-    <key>CFBundleVersion</key><string>1</string>
+    <key>CFBundleShortVersionString</key><string>1.1</string>
+    <key>CFBundleVersion</key><string>2</string>
     <key>LSUIElement</key><true/>
     <key>LSMinimumSystemVersion</key><string>13.0</string>
     <key>NSAccessibilityUsageDescription</key><string>识别当前应用与网页，并把麦克风 F5 转为对应的听写快捷键。</string>

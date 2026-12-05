@@ -6,6 +6,19 @@ enum DictationTarget {
     case web
 }
 
+extension DictationMode {
+    func handlePress(scoped: () -> Bool, global: () -> Bool, needsSetup: () -> Void) -> Bool {
+        switch self {
+        case .scoped: return scoped()
+        case .global:
+            if !global() { needsSetup() }
+            // The user chose ChatGPT. Don't start another dictation service
+            // when the desktop app or its shortcut becomes unavailable.
+            return true
+        }
+    }
+}
+
 /// Tracks only the microphone key. Its release follows its original press,
 /// even if focus or modifier keys have changed in the meantime.
 struct MicrophoneKey {
@@ -50,7 +63,12 @@ final class HotkeyListener {
             let consumed = listener.key.consume(
                 type: type, code: event.getIntegerValueField(.keyboardEventKeycode),
                 flags: event.flags, repeats: event.getIntegerValueField(.keyboardEventAutorepeat) != 0,
-                perform: HotkeyListener.dispatchShortcut
+                perform: {
+                    DictationMode.current.handlePress(scoped: HotkeyListener.dispatchShortcut, global: GlobalRelay.send) {
+                        // Leave the event tap before displaying a settings window.
+                        DispatchQueue.main.async { showGlobalSetup() }
+                    }
+                }
             )
             return consumed ? nil : Unmanaged.passUnretained(event)
         }

@@ -4,9 +4,18 @@ English · [简体中文](README.zh-CN.md)
 
 When dictating prompts on the Mac, we often had to go back and fix words that macOS Dictation misheard. ChatGPT’s own dictation needed fewer corrections, and we wanted to use it with the same microphone key we already used on the Mac.
 
-In a Codex conversation or on the ChatGPT website, tap the microphone key to start the app’s own dictation. Tap it again to finish. The text appears in the message box for you to review and send. Elsewhere, the key keeps its usual macOS behavior.
+Tap the microphone key to start dictating and tap it again to finish. By default, this works in Codex and on the ChatGPT website, where the text appears in the message box for review. Choose **In all apps** in the menu bar to dictate into text fields in Notes, Mail, and other apps using ChatGPT desktop.
 
-## Where it works
+## Choose where F5 works
+
+Click **🎙 F5** in the Mac menu bar to choose a mode. The app remembers your selection.
+
+- **Only in ChatGPT Web and Codex** (default). The table below shows how the key works in each context.
+- **In all apps**. Both taps go to the ChatGPT desktop app’s global dictation shortcut. Place the cursor in an editable text field, tap F5 to speak, and tap it again to finish and insert the text.
+
+For first-time setup, choose **Set Up Global Dictation…** in the menu. In ChatGPT, open **Settings → Voice → Dictation** and set **Single-tap shortcut** to **Control + Option + Shift + D (⌃⌥⇧D)**. Return to the F5 menu and choose **In all apps**. Keep ChatGPT desktop running. On first use, ChatGPT may ask for Microphone, Input Monitoring, and Accessibility permissions. If the shortcut becomes unavailable in global mode, pressing F5 opens the setup instructions. Text insertion depends on the destination field. Secure fields such as password boxes may restrict dictation.
+
+### Default mode behavior
 
 | Where you press the key | What F5 Dictation does |
 | --- | --- |
@@ -23,7 +32,7 @@ Use the physical key with the microphone symbol, usually in the F5 position. The
 | Average CPU (100% = one core) | 0.33% | 0.07% | 0.26 percentage points |
 | Median resident memory (RSS) | 104.0 MiB | 56.3 MiB | 47.7 MiB (about 46%) |
 
-We enabled the same F5 shortcut in each setup and sampled each tool’s main process separately on the same Mac. We took seven readings with `ps` at five-second intervals over about 30 seconds. CPU usage is the change in process CPU time divided by elapsed time. These figures describe the background cost of the shortcut on this Mac.
+These measurements cover version 1.0, which supported the default mode only. We enabled the same F5 shortcut in each setup and sampled each tool’s main process separately on the same Mac. We took seven readings with `ps` at five-second intervals over about 30 seconds. CPU usage is the change in process CPU time divided by elapsed time.
 
 ## Build and run
 
@@ -50,13 +59,15 @@ You need macOS 13 or later, Xcode Command Line Tools, and an Apple keyboard that
 
 To start it at login, run `open -g -W -n -a '/Applications/F5 听写.app' --args --enable-login`. To uninstall, use the same command with `--disable-login`, quit **F5Dictation** in Activity Monitor, then move the app to the Trash and remove its Accessibility permission.
 
+After replacing an installed build, run `open -g -n -a '/Applications/F5 听写.app' --args --upgrade`. If the menu bar shows **F5 !**, choose **Enable Accessibility…** and authorize the updated build in System Settings. The new instance retires the previous one once it can receive key events.
+
 ## Permissions and audio
 
-F5 Dictation uses Accessibility to receive system keyboard events, identify the focused window or website, and send the shortcut. It checks the foreground interface when the microphone key is pressed. The utility does not record keystrokes, access the clipboard, open the microphone, or make network requests. ChatGPT or Codex handles recording and transcription under its own settings. [Keyboard event handling](Hotkey.swift) · [Window and website checks](Scope.swift) · [OpenAI dictation FAQ](https://help.openai.com/en/articles/12168547-voice-dictation-faq)
+F5 Dictation uses Accessibility to handle the microphone key and send shortcuts. The default mode checks the foreground interface on a key press. Global mode checks ChatGPT’s shortcut configuration and its running shortcut listener. The utility does not record keystrokes, access the clipboard, open the microphone, or make network requests. ChatGPT or Codex handles recording, transcription, and insertion under its own settings. [Keyboard event handling](Hotkey.swift) · [Global dictation handling](GlobalRelay.swift) · [OpenAI dictation FAQ](https://help.openai.com/en/articles/12168547-voice-dictation-faq)
 
 ## Compatibility
 
-Foreground detection has been verified in Codex and Chrome. The URL and key-event checks have also been tested. Safari detection and the full physical-key recording cycle still need hands-on verification. The desktop mode check recognizes English and Chinese interface labels. If a tap has no effect, try the shortcut in the table directly. An app update or a custom binding can change it.
+Foreground detection has been verified in Codex and Chrome, along with menu selection and key routing in both modes. Run `./Tests/run.sh` to check two-tap behavior, key repeat, scope changes, and shortcut matching. Safari detection and the full physical-key recording and insertion cycle still need hands-on verification. The default mode recognizes English and Chinese desktop interface labels. Global mode requires a ChatGPT desktop build with the Single-tap shortcut setting. If F5 stops working after an update, try the configured shortcut directly in a text field.
 
 ## Contributing
 
