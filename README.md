@@ -8,17 +8,28 @@ Use the microphone key on your Mac to dictate into ChatGPT or Codex. **Tap once 
 
 We built F5 Dictation because ChatGPT needed fewer corrections than macOS Dictation when we spoke our prompts. This small menu bar app gives ChatGPT’s own dictation the key you already reach for. You can also use it to write in Notes, Mail, and other apps.
 
-**[Download F5 Dictation 1.2.4 for Mac (.dmg)](https://github.com/heranliu/f5-dictation/releases/download/v1.2.4/F5-Dictation-1.2.4.dmg)** · [Release notes](https://github.com/heranliu/f5-dictation/releases/tag/v1.2.4)
+**[Download F5 Dictation 1.2.5 for Mac (.dmg)](https://github.com/heranliu/f5-dictation/releases/download/v1.2.5/F5-Dictation-1.2.5.dmg)** · [Release notes](https://github.com/heranliu/f5-dictation/releases/tag/v1.2.5)
 
 macOS 13 or later · Apple silicon and Intel · Apple keyboard with a microphone key
 
-## Install
+## Installation and updates
 
-1. Open the DMG and drag **F5 听写** onto **Applications**. The app uses this name in Finder in both languages.
-2. Open **F5 听写** from Applications. Click its waveform and microphone icon in the menu bar and choose **Enable Accessibility…**. Turn on **F5 听写** in **System Settings → Privacy & Security → Accessibility**.
-3. Open a conversation on `chatgpt.com` in Chrome or in Codex on your Mac. Click the message box and tap the microphone key, usually **F5**. Tap again when you finish speaking.
+### First install
 
-**First launch on a new Mac.** Version 1.2.4 is ad-hoc signed and has no Apple Developer ID signature or notarization. If macOS blocks the first launch because it cannot verify the developer, and you trust your download from this release, choose **Open Anyway** for this app in **System Settings → Privacy & Security** after the first attempt. [Apple’s first-launch guide](https://support.apple.com/en-us/102445)
+1. Open the DMG and drag **F5 听写** to **Applications**. Finder uses the same app name in both languages.
+2. Open the app from Applications. Version 1.2.5 is self-signed and has not been notarized by Apple. If macOS says it cannot verify the developer and you trust this release, go to **System Settings → Privacy & Security** and choose **Open Anyway** for F5 Dictation. [Apple’s first-launch guide](https://support.apple.com/en-us/102445)
+3. Click the waveform icon in the menu bar and choose **Enable Accessibility…**. In **System Settings → Privacy & Security → Accessibility**, turn on **F5 听写**. In a ChatGPT or Codex message box, tap the microphone key to start dictating and tap it again to finish.
+
+### Upgrade from 1.2.4 to 1.2.5
+
+1. Quit F5 Dictation from its menu. Open the 1.2.5 DMG, drag **F5 听写** to **Applications**, choose **Replace**, and open the new copy from Applications.
+2. Expect to grant Accessibility once more. Version 1.2.5 introduces the project’s fixed signing certificate. If the switch is already on but F5 still starts macOS Dictation, remove the old **F5 听写** entry with **−**, add `/Applications/F5 听写.app` with **+**, and enable it. The same steps apply to older releases.
+
+### Later updates from 1.2.5 onward
+
+Quit F5 Dictation, replace the copy in Applications with the app from the new DMG, and reopen it. Releases signed with the same project certificate should retain Accessibility permission. Try F5 in a message box before changing any settings.
+
+Your Mac verifies the signature using the public key in the certificate bundled with the app. This check requires no certificate installation or connection to the maintainer’s Mac. The private signing key stays with the maintainer. On macOS 27.2.1, two different builds signed with the same certificate shared a single Accessibility grant. A build signed with a different certificate of the same name was denied.
 
 ## Choose where F5 works
 
@@ -54,9 +65,8 @@ Both runs used the same Mac. We took seven samples with `ps` at five-second inte
 
 ## Troubleshooting and maintenance
 
-- **F5 still starts macOS Dictation.** Check that **F5 听写** has Accessibility permission and that the key sends the microphone action. A standard F5 function-key event keeps its normal behavior. After an update, if toggling the permission has no effect, remove the old entry and add the copy in Applications.
+- **F5 still starts macOS Dictation.** Check that **F5 听写** has Accessibility permission and that the key sends the microphone action. A standard F5 function-key event keeps its normal behavior.
 - **The global shortcut is waiting.** Use **Settings… → Set Up Global Dictation…** to check its status. If the shortcut is saved but inactive, finish any current work, quit ChatGPT with **⌘Q**, and reopen it.
-- **Updates.** Quit F5 Dictation from its menu, replace the copy in Applications with the new release, then open it. macOS may ask for Accessibility permission for the new build.
 - **Launch at login or uninstall.** Run `open -g -W -n -a '/Applications/F5 听写.app' --args --enable-login` to enable launch at login. To uninstall, run the same command with `--disable-login`, quit F5 Dictation, then move the app to the Trash and remove its Accessibility entry.
 
 ## Build and contribute
@@ -64,10 +74,11 @@ Both runs used the same Mac. We took seven samples with `ps` at five-second inte
 With Xcode Command Line Tools installed, run these commands from the repository root.
 
 ```sh
-./build.sh        # Build the app in build/
+./build.sh        # Build a locally signed app in build/ (ad hoc by default)
 ./Tests/run.sh    # Test key routing, scope selection, and menu preferences
-./package-dmg.sh  # Build the universal drag-to-install DMG in build/
 ```
+
+To package an official universal DMG, the maintainer runs `./package-dmg.sh`. The script selects the release certificate by its pinned public fingerprint. The matching private key stays in the maintainer's Keychain and must never be committed.
 
 Contributions for Claude, Gemini, DeepSeek, Claude Code, Google Antigravity, and dsh are welcome. In an issue, name the app and describe how you start and stop its native dictation. For a pull request, include a short test for two taps in the target window and for switching to another window. Safari testing and reports for keyboards with a microphone key are also welcome. [Open an issue](https://github.com/heranliu/f5-dictation/issues)
 

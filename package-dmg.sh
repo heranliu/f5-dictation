@@ -1,5 +1,14 @@
 #!/bin/sh
 set -eu
+# Keep every public update on the same certificate, even when several signing
+# identities are installed. Only maintainers have the matching private key.
+release_identity=E85E907C93F83CF45983023C4E88C58B158FF62A
+requested_identity=$(printf '%s' "${F5_SIGNING_IDENTITY:-$release_identity}" | /usr/bin/tr 'abcdef' 'ABCDEF')
+if [ "$requested_identity" != "$release_identity" ]; then
+  echo 'F5_SIGNING_IDENTITY conflicts with the pinned F5 Dictation release certificate.' >&2
+  exit 2
+fi
+export F5_SIGNING_IDENTITY="$release_identity"
 src=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
 out=${1:-"$src/build"}
 mkdir -p "$out"
