@@ -16,6 +16,17 @@ In a Codex conversation or on the ChatGPT website, tap the microphone key to sta
 
 Use the physical key with the microphone symbol, usually in the F5 position. The utility recognizes the macOS microphone key event (key code 176). A standard F5 event keeps its normal function. Holding the key triggers the shortcut once.
 
+## Background resource use
+
+The original setup used a general-purpose macOS automation tool for the same F5 shortcut. We sampled each tool’s main process on the same MacBook Pro (M1 Pro, 16 GB RAM), with the shortcut enabled.
+
+| Metric | Previous setup | F5 Dictation | Decrease in this run |
+| --- | ---: | ---: | ---: |
+| Average CPU (100% = one core) | 0.33% | 0.07% | 0.26 percentage points |
+| Median resident memory (RSS) | 104.0 MiB | 56.3 MiB | 47.7 MiB (about 46%) |
+
+Each setup ran separately. We took seven readings with `ps` at five-second intervals over about 30 seconds. CPU usage is the change in process CPU time divided by elapsed time. These figures describe the background cost of the shortcut on this Mac.
+
 ## Build and run
 
 You need macOS 13 or later, Xcode Command Line Tools, and an Apple keyboard that produces the microphone key event. Dictation must be available in the target app or website.
