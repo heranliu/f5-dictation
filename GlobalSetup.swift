@@ -38,9 +38,9 @@ func showGlobalSetup() {
             "在 ChatGPT 中開啟「設定 → 語音 → 聽寫」，將「單擊快速鍵」設為 Control + Option + Shift + D（⌃⌥⇧D）。")
     case .ready:
         message = localizedText(
-            "ChatGPT’s global shortcut is ready. Select “In all apps” in the F5 menu. In a text field, tap the microphone key once to start and again to finish.",
-            "ChatGPT 的全局快捷键已就绪。在 F5 菜单选择「在所有应用中」，然后在文本框里按一下麦克风键开始听写，再按一下结束。",
-            "ChatGPT 的全域快速鍵已就緒。在 F5 選單選擇「在所有 App 中」，然後在文字欄位按一下麥克風鍵開始聽寫，再按一下結束。")
+            "ChatGPT’s global shortcut is ready. Choose “In all apps” under Dictation Scope. In a text field, tap the microphone key once to start and again to finish.",
+            "ChatGPT 的全局快捷键已就绪。在「听写范围」中选择「在所有应用中」，然后在文本框里按一下麦克风键开始听写，再按一下结束。",
+            "ChatGPT 的全域快速鍵已就緒。在「聽寫範圍」中選擇「在所有 App 中」，然後在文字欄位按一下麥克風鍵開始聽寫，再按一下結束。")
     }
     let choice = showSetupAlert(title: title, message: message, primaryAction: openSettings)
     guard choice == .alertFirstButtonReturn else { return }
@@ -70,6 +70,9 @@ private func showSetupAlert(title: String, message: String, primaryAction: Strin
     }
     NSApp.activate(ignoringOtherApps: true)
     let response = alert.runModal()
-    if NSApp.isActive { NSApp.hide(nil) }
+    let hasVisibleSettings = NSApp.windows.contains {
+        $0 !== alert.window && $0.isVisible && $0.styleMask.contains(.titled)
+    }
+    if NSApp.isActive && !hasVisibleSettings { NSApp.hide(nil) }
     return response
 }

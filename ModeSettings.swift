@@ -29,6 +29,7 @@ final class ModeSettingsMenu: NSObject, NSMenuDelegate, NSApplicationDelegate, N
     private let globalItem = NSMenuItem()
     private let permissionItem = NSMenuItem()
     private let pendingShortcutItem = NSMenuItem()
+    private let statusSeparator = NSMenuItem.separator()
     private let defaults: UserDefaults
     private let globalShortcutReady: () -> Bool
     private let openGlobalSettings: (() -> Void)?
@@ -63,28 +64,26 @@ final class ModeSettingsMenu: NSObject, NSMenuDelegate, NSApplicationDelegate, N
         permissionItem.action = #selector(openAccessibility)
         permissionItem.isHidden = true
         menu.addItem(permissionItem)
-        let heading = menu.addItem(withTitle: localizedText("Dictation scope", "听写范围", "聽寫範圍"),
-                                   action: nil, keyEquivalent: "")
-        heading.isEnabled = false
+        pendingShortcutItem.title = localizedText("Waiting for ChatGPT’s global shortcut", "等待 ChatGPT 的全局听写快捷键", "等待 ChatGPT 的全域聽寫快速鍵")
+        pendingShortcutItem.isEnabled = false
+        menu.addItem(pendingShortcutItem)
+        menu.addItem(statusSeparator)
+
+        let scopeTitle = localizedText("Dictation Scope", "听写范围", "聽寫範圍")
+        let scopeItem = menu.addItem(withTitle: scopeTitle, action: nil, keyEquivalent: "")
+        let choices = NSMenu(title: scopeTitle)
+        scopeItem.submenu = choices
         scopedItem.title = localizedText("Only in ChatGPT Web and Codex", "仅在 ChatGPT 网页和 Codex 中", "僅在 ChatGPT 網頁和 Codex 中")
         globalItem.title = localizedText("In all apps", "在所有应用中", "在所有 App 中")
         for item in [scopedItem, globalItem] {
             item.target = self
             item.action = #selector(selectMode(_:))
-            menu.addItem(item)
-        }
-        menu.addItem(.separator())
-        pendingShortcutItem.title = localizedText("Waiting for ChatGPT’s global shortcut", "等待 ChatGPT 的全局听写快捷键", "等待 ChatGPT 的全域聽寫快速鍵")
-        pendingShortcutItem.isEnabled = false
-        menu.addItem(pendingShortcutItem)
-        if openGlobalSettings != nil {
-            let setup = menu.addItem(withTitle: localizedText("Set Up Global Dictation…", "设置全局听写…", "設定全域聽寫…"),
-                                     action: #selector(openSettings), keyEquivalent: "")
-            setup.target = self
+            choices.addItem(item)
         }
         let settings = menu.addItem(withTitle: localizedText("Settings…", "设置…", "設定…"),
                                     action: #selector(showPreferences), keyEquivalent: ",")
         settings.target = self
+        menu.addItem(.separator())
         let quit = menu.addItem(withTitle: localizedText("Quit F5 Dictation", "退出 F5 听写", "結束 F5 聽寫"),
                                 action: #selector(quitApp), keyEquivalent: "")
         quit.target = self
@@ -107,6 +106,7 @@ final class ModeSettingsMenu: NSObject, NSMenuDelegate, NSApplicationDelegate, N
         scopedItem.state = mode == .scoped ? .on : .off
         globalItem.state = mode == .global ? .on : .off
         pendingShortcutItem.isHidden = mode == .scoped || globalShortcutReady()
+        statusSeparator.isHidden = permissionItem.isHidden && pendingShortcutItem.isHidden
         scopePicker?.selectItem(at: mode == .scoped ? 0 : 1)
         permissionButton?.isHidden = permissionItem.isHidden
         let title = mode == .scoped ? scopedItem.title : globalItem.title
@@ -123,6 +123,9 @@ final class ModeSettingsMenu: NSObject, NSMenuDelegate, NSApplicationDelegate, N
         guard permissionItem.isHidden != ready else { return }
         permissionItem.isHidden = ready
         display(defaults.dictationMode)
+        if let window = settingsWindow, let content = window.contentView {
+            window.setContentSize(content.fittingSize)
+        }
     }
 
     @objc private func changeVisibility(_ sender: NSButton) {
@@ -170,16 +173,29 @@ final class ModeSettingsMenu: NSObject, NSMenuDelegate, NSApplicationDelegate, N
         let permission = NSButton(title: permissionItem.title, target: self, action: #selector(openAccessibility))
         permission.isHidden = permissionItem.isHidden
         permissionButton = permission
-        let layout = NSStackView(views: [checkbox, help, row, permission])
+        let divider = NSBox()
+        divider.boxType = .separator
+        let layout = NSStackView()
         layout.orientation = .vertical
         layout.alignment = .leading
-        layout.spacing = 7
-        layout.setCustomSpacing(18, after: help)
+        layout.spacing = 8
+        layout.addArrangedSubview(row)
+        if openGlobalSettings != nil {
+            let title = localizedText("Set Up Global Dictation…", "设置全局听写…", "設定全域聽寫…")
+            let setup = NSButton(title: title, target: self, action: #selector(openSettings))
+            layout.addArrangedSubview(setup)
+        }
+        layout.addArrangedSubview(permission)
+        layout.addArrangedSubview(divider)
+        layout.setCustomSpacing(14, after: divider)
+        layout.addArrangedSubview(checkbox)
+        layout.addArrangedSubview(help)
         let content = NSView()
         content.addSubview(layout)
         layout.translatesAutoresizingMaskIntoConstraints = false
         NSLayoutConstraint.activate([
             help.widthAnchor.constraint(equalToConstant: 350),
+            divider.widthAnchor.constraint(equalTo: layout.widthAnchor),
             layout.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 24),
             layout.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -24),
             layout.topAnchor.constraint(equalTo: content.topAnchor, constant: 20),

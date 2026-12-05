@@ -1,90 +1,74 @@
+<img src="Resources/AppIcon.png" width="80" height="80" alt="">
+
 # F5 Dictation
 
 English · [简体中文](README.zh-CN.md)
 
-When dictating prompts on the Mac, we often had to go back and fix words that macOS Dictation misheard. ChatGPT’s own dictation needed fewer corrections, and we wanted to use it with the same microphone key we already used on the Mac.
+Use the microphone key on your Mac to dictate into ChatGPT or Codex. **Tap once to speak. Tap again to leave the transcript in the text box, ready to edit.**
 
-Tap the microphone key to start dictating and tap it again to finish. By default, this works in Codex and on the ChatGPT website, where the text appears in the message box for review. Choose **In all apps** in the menu bar to dictate into text fields in Notes, Mail, and other apps using ChatGPT desktop.
+We built F5 Dictation because ChatGPT needed fewer corrections than macOS Dictation when we spoke our prompts. This small menu bar app gives ChatGPT’s own dictation the key you already reach for. You can also use it to write in Notes, Mail, and other apps.
+
+**[Download F5 Dictation 1.2.4 for Mac (.dmg)](https://github.com/heranliu/f5-dictation/releases/download/v1.2.4/F5-Dictation-1.2.4.dmg)** · [Release notes](https://github.com/heranliu/f5-dictation/releases/tag/v1.2.4)
+
+macOS 13 or later · Apple silicon and Intel · Apple keyboard with a microphone key
+
+## Install
+
+1. Open the DMG and drag **F5 听写** onto **Applications**. The app uses this name in Finder in both languages.
+2. Open **F5 听写** from Applications. Click its waveform and microphone icon in the menu bar and choose **Enable Accessibility…**. Turn on **F5 听写** in **System Settings → Privacy & Security → Accessibility**.
+3. Open a conversation on `chatgpt.com` in Chrome or in Codex on your Mac. Click the message box and tap the microphone key, usually **F5**. Tap again when you finish speaking.
+
+**First launch on a new Mac.** Version 1.2.4 is ad-hoc signed and has no Apple Developer ID signature or notarization. If macOS blocks the first launch because it cannot verify the developer, and you trust your download from this release, choose **Open Anyway** for this app in **System Settings → Privacy & Security** after the first attempt. [Apple’s first-launch guide](https://support.apple.com/en-us/102445)
 
 ## Choose where F5 works
 
-Click the microphone and waveform icon in the Mac menu bar to choose a mode. The app remembers your selection.
+Open **Dictation Scope** in the F5 menu. The checkmark shows your saved choice.
 
-- **Only in ChatGPT Web and Codex** (default). The table below shows how the key works in each context.
-- **In all apps**. F5 uses the conversation’s microphone on recognized ChatGPT webpages and in recognized ChatGPT and Codex conversations in the desktop app. In other apps, place the cursor in a text field. The first tap starts ChatGPT’s global dictation and the second inserts the finished transcript.
+| Where you press the microphone key | Only in ChatGPT Web and Codex (default) | In all apps |
+| --- | --- | --- |
+| ChatGPT conversation in Chrome or Safari | Dictate into the message box | Dictate into the message box |
+| Recognized Codex view in the desktop app | Start or finish Codex dictation | Use the conversation’s dictation |
+| A recognized ChatGPT or Work conversation in the desktop app | Keep the usual macOS action | Use the conversation’s dictation |
+| A text field in another app or website | Keep the usual macOS action | Insert the finished transcript using ChatGPT desktop |
 
-Choosing **In all apps** saves your preference immediately. If the menu shows **Waiting for ChatGPT’s global shortcut**, choose **Set Up Global Dictation…** to see its status. For first-time setup, open **Settings → Voice → Dictation** in ChatGPT and set **Single-tap shortcut** to **Control + Option + Shift + D (⌃⌥⇧D)**. Keep ChatGPT desktop running. On first use, it may ask for Microphone, Input Monitoring, and Accessibility permissions. Secure fields such as password boxes may restrict dictation.
+**Set up global dictation.** In ChatGPT desktop, go to **Settings → Voice → Dictation** and set **Single-tap shortcut** to **⌃⌥⇧D** (Control + Option + Shift + D). Keep ChatGPT running and choose **Dictation Scope → In all apps** in F5 Dictation. For shortcut status and setup help, choose **Settings… → Set Up Global Dictation…** from the F5 menu. Global dictation requires the ChatGPT desktop app with the single-tap setting. The current desktop app requires macOS 14 or later. [ChatGPT desktop requirements](https://help.openai.com/en/articles/9275200-downloading-the-chatgpt-macos-app)
 
-If the ChatGPT setup window shows “Something went wrong…”, finish any active work, quit ChatGPT with ⌘Q, and reopen it. This reloads the setup window and saved shortcuts. Open the F5 menu again to check whether the shortcut listener is ready. With a text field focused, the app’s `--route` diagnostic reports which dictation control or shortcut F5 would use.
+**See words while you speak.** In Chrome, open the ChatGPT website’s **Settings → Voice** and enable **Always show live transcription**. This setting persists across recordings. ChatGPT desktop has its own switch under **Settings → Voice → Dictation**. A new Codex conversation can still show only the waveform while recording. In other apps, the global recorder inserts the text on the second tap.
 
-### Default mode behavior
+**Hide or restore the menu bar icon.** In **Settings…**, clear **Show icon in the menu bar**. The shortcut keeps working. To bring the icon back, reopen **F5 听写** from Applications or Spotlight and select the checkbox.
 
-| Where you press the key | What F5 Dictation does |
-| --- | --- |
-| A recognized Codex view in the ChatGPT desktop app | Sends the built-in dictation shortcut, Command + Shift + D. |
-| A focused page on `https://chatgpt.com` in Google Chrome or Safari | Sends Control + Shift + D to the browser. |
-| Another app, another site, or the browser address bar | Passes the original key event through. |
+## Permissions and privacy
 
-Use the physical key with the microphone symbol, usually in the F5 position. The utility recognizes the macOS microphone key event (key code 176). A standard F5 event keeps its normal function. Holding the key triggers the shortcut once.
-
-## Hide or restore the menu bar icon
-
-Choose **Settings…** from the F5 menu and clear **Show icon in the menu bar**. F5 continues to work in the background. To return to Settings, open **F5 听写** from Applications in Finder or search for it with Spotlight. Look for the white microphone on a teal keycap. You can change the dictation scope there or select the checkbox to restore the icon.
-
-## See words while you speak
-
-In **In all apps** mode, F5 looks for the **Dictate** button in the ChatGPT desktop composer, including Work and Codex conversations. Tap F5 again to finish and leave the text in the composer for review. In conversations that support Live Dictation, click the waveform to show or hide the words while recording. To open the preview automatically on desktop, turn on **Settings → Voice → Dictation → Always show live transcription**. [ChatGPT release notes](https://help.openai.com/en/articles/6825453-chatgpt-release-notes)
-
-On the ChatGPT website in Chrome, focus the conversation’s message box to use its own dictation and view text as you speak when available. In forms on other websites and in apps such as Notes, ChatGPT’s global dictation shows a floating waveform and inserts the finished text after the second tap. Both paths use ChatGPT’s included dictation and require no separate API key.
+F5 Dictation uses macOS Accessibility to recognize the active conversation and trigger its dictation controls. ChatGPT or Codex handles the microphone, transcription, and text insertion under its own settings. The utility does not log keystrokes, read the clipboard, record audio, or make network requests. It uses the dictation already available to you, with no separate API key. [Shortcut handling](Hotkey.swift) · [Global dictation](GlobalRelay.swift) · [OpenAI’s dictation FAQ](https://help.openai.com/en/articles/12168547-voice-dictation-faq)
 
 ## Background resource use
 
-| Metric | Previous setup (general-purpose automation tool) | F5 Dictation | Decrease in this run |
+We measured the main process of version 1.0 in its default scope and compared it with the general-purpose automation tool previously used for the same shortcut.
+
+| Metric | Previous tool | F5 Dictation 1.0 | Reduction |
 | --- | ---: | ---: | ---: |
 | Average CPU (100% = one core) | 0.33% | 0.07% | 0.26 percentage points |
 | Median resident memory (RSS) | 104.0 MiB | 56.3 MiB | 47.7 MiB (about 46%) |
 
-These measurements cover version 1.0, which supported the default mode only. We enabled the same F5 shortcut in each setup and sampled each tool’s main process separately on the same Mac. We took seven readings with `ps` at five-second intervals over about 30 seconds. CPU usage is the change in process CPU time divided by elapsed time.
+Both runs used the same Mac. We took seven samples with `ps` at five-second intervals and calculated CPU usage from the change in process CPU time over the elapsed time.
 
-## Build and run
+## Troubleshooting and maintenance
 
-You need macOS 13 or later, Xcode Command Line Tools, and an Apple keyboard that produces the microphone key event. Dictation must be available in the target app or website.
+- **F5 still starts macOS Dictation.** Check that **F5 听写** has Accessibility permission and that the key sends the microphone action. A standard F5 function-key event keeps its normal behavior. After an update, if toggling the permission has no effect, remove the old entry and add the copy in Applications.
+- **The global shortcut is waiting.** Use **Settings… → Set Up Global Dictation…** to check its status. If the shortcut is saved but inactive, finish any current work, quit ChatGPT with **⌘Q**, and reopen it.
+- **Updates.** Quit F5 Dictation from its menu, replace the copy in Applications with the new release, then open it. macOS may ask for Accessibility permission for the new build.
+- **Launch at login or uninstall.** Run `open -g -W -n -a '/Applications/F5 听写.app' --args --enable-login` to enable launch at login. To uninstall, run the same command with `--disable-login`, quit F5 Dictation, then move the app to the Trash and remove its Accessibility entry.
 
-1. Download and extract the source from GitHub, or clone the repository. Run the build script from the project directory.
+## Build and contribute
 
-   ```sh
-   ./build.sh
-   ```
+With Xcode Command Line Tools installed, run these commands from the repository root.
 
-2. Move `build/F5 听写.app` into **Applications**. The build script signs the app locally. Leave the app in its final location before granting permission.
-3. Run the first-time setup command. In **System Settings → Privacy & Security → Accessibility**, enable **F5 听写**. The command waits for permission and then exits.
+```sh
+./build.sh        # Build the app in build/
+./Tests/run.sh    # Test key routing, scope selection, and menu preferences
+./package-dmg.sh  # Build the universal drag-to-install DMG in build/
+```
 
-   ```sh
-   open -g -W -n -a '/Applications/F5 听写.app' --args --prepare
-   ```
+Contributions for Claude, Gemini, DeepSeek, Claude Code, Google Antigravity, and dsh are welcome. In an issue, name the app and describe how you start and stop its native dictation. For a pull request, include a short test for two taps in the target window and for switching to another window. Safari testing and reports for keyboards with a microphone key are also welcome. [Open an issue](https://github.com/heranliu/f5-dictation/issues)
 
-4. Start the background app, focus the message box, and tap the microphone key.
-
-   ```sh
-   open -g -a '/Applications/F5 听写.app'
-   ```
-
-To start it at login, run `open -g -W -n -a '/Applications/F5 听写.app' --args --enable-login`. To uninstall, use the same command with `--disable-login`, quit **F5Dictation** in Activity Monitor, then move the app to the Trash and remove its Accessibility permission.
-
-After replacing an installed build, run `open -g -n -a '/Applications/F5 听写.app' --args --upgrade`. If the F5 menu or Settings window offers **Enable Accessibility…**, use it to authorize the updated build in System Settings. If macOS still lists the previous build, remove its entry with **−**, add the installed app from **Applications** with **+**, and enable it. The updated app takes over once it can receive key events.
-
-## Permissions and audio
-
-F5 Dictation uses Accessibility to handle the microphone key and send shortcuts. F5 checks the foreground interface on a key press. When the target changes between taps, F5 can ask macOS whether the previous app is using audio input. This check returns an activity flag and reads no audio samples. When F5 starts dictation in a desktop conversation, it reads ChatGPT’s saved live transcription preference. If enabled, F5 tries to open the preview for that recording. To start global dictation, F5 also checks ChatGPT’s shortcut configuration and its running shortcut listener. The utility does not record keystrokes, access the clipboard, open the microphone, or make network requests. ChatGPT or Codex handles recording, transcription, and insertion under its own settings. [Keyboard event handling](Hotkey.swift) · [Global dictation handling](GlobalRelay.swift) · [OpenAI dictation FAQ](https://help.openai.com/en/articles/12168547-voice-dictation-faq)
-
-## Compatibility
-
-Foreground detection has been verified in Codex and Chrome, along with menu selection and key routing in both modes. Run `./Tests/run.sh` to check two-tap behavior, key repeat, scope changes, and shortcut matching. Safari detection and the full physical-key recording and insertion cycle still need hands-on verification. The default mode recognizes English and Chinese desktop interface labels. Global mode requires a ChatGPT desktop build with the Single-tap shortcut setting. If F5 stops working after an update, try the configured shortcut directly in a text field.
-
-## Contributing
-
-Would you like to use the microphone key with Claude, Gemini, or DeepSeek, or in a developer tool such as Claude Code, Google Antigravity, or dsh? Open an issue with the app or website you use and describe how you start and finish voice input there. Pull requests are welcome too. A useful test is to try both taps in the new client, then switch to another app or tab and check that the key still has its usual behavior.
-
-## License
-
-[MIT](LICENSE)
+[MIT license](LICENSE)

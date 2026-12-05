@@ -197,36 +197,66 @@ func testGlobalMenuPreference() {
     defer { defaults.removePersistentDomain(forName: domain) }
 
     var ready = false
-    let settings = ModeSettingsMenu(defaults: defaults, globalShortcutReady: { ready })
+    var setupCalls = 0
+    let settings = ModeSettingsMenu(defaults: defaults, globalShortcutReady: { ready },
+                                    openGlobalSettings: { setupCalls += 1 })
     let menu = settings.menu
-    let choices = menu.items.filter { $0.action == NSSelectorFromString("selectMode:") }
-    precondition(choices.count == 2)
+    let scope = menu.items.first { $0.submenu != nil }!
+    let scopeMenu = scope.submenu!
+    let choices = scopeMenu.items
+    precondition(choices.count == 2 && choices.allSatisfy { $0.action == NSSelectorFromString("selectMode:") })
     let scoped = choices[0], global = choices[1]
-    // The readiness note is informational and hidden in the default scoped mode.
-    let notes = menu.items.filter { $0.action == nil && $0.isHidden && !$0.isSeparatorItem }
-    precondition(notes.count == 1)
-    let note = notes[0]
-    precondition(scoped.state == .on && global.state == .off)
+    let preferences = menu.items.first { $0.action == NSSelectorFromString("showPreferences") }!
+    let quit = menu.items.first { $0.action == NSSelectorFromString("quitApp") }!
+    let permission = menu.items.first { $0.action == NSSelectorFromString("openAccessibility") }!
+    let note = menu.items.first { $0.action == nil && $0.submenu == nil && !$0.isSeparatorItem }!
+    let separators = menu.items.filter(\.isSeparatorItem)
+    precondition(separators.count == 2)
+    let alertSeparator = separators[0]
+    let normalRows = [scope, preferences, separators[1], quit]
+    func visibleRows() -> [NSMenuItem] { menu.items.filter { !$0.isHidden } }
 
-    menu.performActionForItem(at: menu.index(of: global))
-    precondition(defaults.string(forKey: "dictationMode") == "global")
-    precondition(global.state == .on && scoped.state == .off && !note.isHidden)
-
+    settings.setListenerReady(true)
+    precondition(visibleRows() == normalRows && [scope, preferences, quit].allSatisfy(\.isEnabled))
+    precondition(preferences.keyEquivalent == "," && preferences.keyEquivalentModifierMask.contains(.command))
+    precondition(scoped.state == .on && global.state == .off && defaults.dictationMode == .scoped)
+    settings.setListenerReady(false)
+    precondition(visibleRows() == [permission, alertSeparator] + normalRows)
+    scopeMenu.performActionForItem(at: scopeMenu.index(of: global))
+    precondition(defaults.string(forKey: "dictationMode") == "global" && global.state == .on && scoped.state == .off)
+    precondition(visibleRows() == [permission, note, alertSeparator] + normalRows && !note.isEnabled)
+    settings.setListenerReady(true)
+    precondition(visibleRows() == [note, alertSeparator] + normalRows)
     ready = true
     menu.delegate?.menuNeedsUpdate?(menu)
-    precondition(defaults.dictationMode == .global && global.state == .on && note.isHidden)
+    precondition(visibleRows() == normalRows && defaults.dictationMode == .global)
 
-    ready = false
-    menu.performActionForItem(at: menu.index(of: scoped))
-    precondition(defaults.string(forKey: "dictationMode") == "scoped")
-    precondition(scoped.state == .on && global.state == .off && note.isHidden)
-
-    let preferences = menu.items.first { $0.action == NSSelectorFromString("showPreferences") }!
+    func control(_ action: String, in view: NSView) -> NSControl? {
+        if let item = view as? NSControl, item.action == NSSelectorFromString(action) { return item }
+        for child in view.subviews {
+            if let match = control(action, in: child) { return match }
+        }
+        return nil
+    }
     menu.performActionForItem(at: menu.index(of: preferences))
     let title = localizedText("F5 Dictation Settings", "F5 听写设置", "F5 聽寫設定")
-    let window = NSApp.windows.first { $0.title == title }!
-    let stack = window.contentView!.subviews.compactMap { $0 as? NSStackView }.first!
-    let checkbox = stack.arrangedSubviews.first as! NSButton
+    let window = NSApp.windows.first { $0.title == title && $0.isVisible }!
+    let content = window.contentView!
+    let picker = control("changeScope:", in: content) as! NSPopUpButton
+    precondition(picker.itemTitles == choices.map(\.title) && picker.indexOfSelectedItem == 1)
+    ready = false
+    scopeMenu.performActionForItem(at: scopeMenu.index(of: scoped))
+    precondition(picker.indexOfSelectedItem == 0 && defaults.dictationMode == .scoped && visibleRows() == normalRows)
+    let setup = control("openSettings", in: content) as! NSButton
+    precondition(!setup.isHidden && setup.isEnabled)
+    setup.performClick(nil)
+    precondition(setupCalls == 1 && defaults.dictationMode == .scoped && window.isVisible)
+    picker.selectItem(at: 1)
+    precondition(picker.sendAction(picker.action, to: picker.target))
+    precondition(defaults.dictationMode == .global && global.state == .on && scoped.state == .off)
+    precondition(visibleRows() == [note, alertSeparator] + normalRows)
+
+    let checkbox = control("changeVisibility:", in: content) as! NSButton
     precondition(defaults.showsMenuBarIcon && settings.isIconVisible && checkbox.state == .on)
     checkbox.performClick(nil)
     precondition(!defaults.showsMenuBarIcon && !settings.isIconVisible && window.isVisible)
@@ -236,9 +266,10 @@ func testGlobalMenuPreference() {
     // Reopen the running accessory through the same AppKit callback as Finder.
     _ = settings.applicationShouldHandleReopen(NSApp, hasVisibleWindows: false)
     let reopened = NSApp.windows.first { $0.title == title && $0.isVisible }!
-    let reopenedStack = reopened.contentView!.subviews.compactMap { $0 as? NSStackView }.first!
-    let restore = reopenedStack.arrangedSubviews.first as! NSButton
-    precondition(restore.state == .off && !settings.isIconVisible && defaults.dictationMode == .scoped)
+    let restore = control("changeVisibility:", in: reopened.contentView!) as! NSButton
+    let reopenedPicker = control("changeScope:", in: reopened.contentView!) as! NSPopUpButton
+    precondition(restore.state == .off && !settings.isIconVisible && defaults.dictationMode == .global)
+    precondition(reopenedPicker.indexOfSelectedItem == 1)
     restore.performClick(nil)
     precondition(defaults.showsMenuBarIcon && settings.isIconVisible && restore.state == .on)
     reopened.close()
