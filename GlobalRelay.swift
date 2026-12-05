@@ -53,19 +53,23 @@ enum GlobalRelay {
     }
 
     private static func hasConfiguredShortcut() -> Bool {
+        guard let data = settingsFile("keybindings.json") else { return false }
+        return matchesKeybindings(data)
+    }
+
+    fileprivate static func settingsFile(_ filename: String) -> Data? {
         let env = ProcessInfo.processInfo.environment
         let home = env["CODEX_HOME"].map { URL(fileURLWithPath: $0, isDirectory: true) } ??
             FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".codex")
-        let path = home.appendingPathComponent("keybindings.json").path
-        let fd = open(path, O_RDONLY | O_NONBLOCK | O_CLOEXEC)
-        guard fd >= 0 else { return false }
+        let fd = open(home.appendingPathComponent(filename).path, O_RDONLY | O_NONBLOCK | O_CLOEXEC)
+        guard fd >= 0 else { return nil }
         let handle = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
         var info = stat()
         let limit = 1_048_576
         guard fstat(fd, &info) == 0, info.st_mode & S_IFMT == S_IFREG,
               info.st_size > 0, info.st_size <= limit,
-              let data = try? handle.read(upToCount: limit + 1), data.count <= limit else { return false }
-        return matchesKeybindings(data)
+              let data = try? handle.read(upToCount: limit + 1), data.count <= limit else { return nil }
+        return data
     }
 
     static func matchesKeybindings(_ data: Data) -> Bool {
@@ -162,4 +166,37 @@ enum GlobalRelay {
         }
         return CGKeyCode(kVK_ANSI_D)
     }
+}
+
+// Read the boolean written by the desktop app's own Settings panel.
+// When the file uses unsupported syntax, leave preview selection to ChatGPT.
+func wantsDesktopLivePreview() -> Bool {
+    guard let data = GlobalRelay.settingsFile("config.toml"),
+          let configuration = String(data: data, encoding: .utf8) else { return false }
+    return desktopPreviewEnabled(in: configuration)
+}
+
+func desktopPreviewEnabled(in configuration: String) -> Bool {
+    // A table-looking line inside a TOML multiline string is not a setting.
+    guard !configuration.contains(String(repeating: "\"", count: 3)),
+          !configuration.contains(String(repeating: "'", count: 3)) else { return false }
+    let name = "dictationAlwaysShowLiveTranscription"
+    var section = ""
+    var enabled: Bool?
+    for raw in configuration.split(whereSeparator: \.isNewline) {
+        let line = raw.prefix { $0 != "#" }.trimmingCharacters(in: .whitespaces)
+        if line.hasPrefix("[") {
+            section = line
+            continue
+        }
+        let pair = line.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false)
+        guard pair.count == 2 else { continue }
+        let key = pair[0].trimmingCharacters(in: .whitespaces)
+        guard (section == "[desktop]" && key == name) ||
+                (section.isEmpty && key == "desktop." + name) else { continue }
+        let value = pair[1].trimmingCharacters(in: .whitespaces)
+        guard enabled == nil, value == "true" || value == "false" else { return false }
+        enabled = value == "true"
+    }
+    return enabled == true
 }

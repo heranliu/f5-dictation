@@ -17,8 +17,96 @@ enum DictationRoute: Equatable {
         switch (lhs, rhs) {
         case (.global, .global): return true
         case let (.composer(a, x, one), .composer(b, y, two)):
-            return a == b && x == y && CFEqual(one, two)
+            // Codex and Chat share the same desktop composer and shortcut.
+            return a == b && (x == .web) == (y == .web) && CFEqual(one, two)
         default: return false
+        }
+    }
+}
+
+typealias DesktopDictationButton = (button: AXUIElement, action: ComposerButtonAction)
+
+// This cache lasts one F5 press. React can replace a microphone with a Stop
+// or Send button between key presses, sometimes reusing the same AX object.
+struct DesktopButtonPress {
+    var match: DesktopDictationButton?
+    private(set) var consumed = false
+
+    mutating func perform(only requested: ComposerButtonAction? = nil,
+                          recheck: (AXUIElement) -> ComposerButtonAction?,
+                          rediscover: () -> DesktopDictationButton?,
+                          press: (AXUIElement, ComposerButtonAction) -> Void) -> Bool {
+        if consumed { return true }
+        guard let original = match, requested == nil || requested == original.action else { return false }
+        consumed = true
+        if recheck(original.button) == original.action {
+            press(original.button, original.action)
+        } else if let fresh = rediscover(), fresh.action == original.action,
+                  recheck(fresh.button) == original.action {
+            press(fresh.button, fresh.action)
+        }
+        // A timed-out AXPress may already have reached the app. Never follow it
+        // with a second press or a synthetic keyboard shortcut.
+        return true
+    }
+}
+
+enum DesktopFinishStep { case stop, wait, released, retire }
+
+struct DesktopRecordingPhase {
+    let began: TimeInterval
+    var stopSent: TimeInterval?
+    var stopAcknowledged = false
+
+    func next(now: TimeInterval, hasStop: Bool, inputActive: Bool?, visibleIdle: Bool,
+              inOriginalWindow: Bool) -> DesktopFinishStep {
+        if let sent = stopSent, now - sent < 0.45 { return .wait }
+        if hasStop { return .stop }
+        // Accessibility and Core Audio can both still report idle while the
+        // renderer is opening the device. A second tap in this interval is a stop.
+        if now - began < 1.5 { return .wait }
+        // Another feature in ChatGPT may continue using its microphone after
+        // our confirmed Stop. The original composer's visible idle control wins.
+        if visibleIdle && stopAcknowledged { return .released }
+        if inputActive == true { return .wait }
+        if visibleIdle || (inputActive == false && !inOriginalWindow) { return .released }
+        // When the UI disappears and audio is idle (or unavailable on older
+        // macOS), discard the stale owner without treating this tap as a start.
+        if now - (stopSent ?? began) >= 4 { return .retire }
+        return .wait
+    }
+}
+
+private final class DesktopRecording {
+    let pid: pid_t
+    let window: AXUIElement
+    var phase: DesktopRecordingPhase
+    var scheduled: DispatchWorkItem?
+
+    init(pid: pid_t, window: AXUIElement, now: TimeInterval) {
+        self.pid = pid
+        self.window = window
+        phase = DesktopRecordingPhase(began: now)
+    }
+
+    func cancelWork() {
+        scheduled?.cancel()
+        scheduled = nil
+    }
+}
+
+private struct HotkeyDestination {
+    let mode: DictationMode
+    var composer: DictationRoute?
+    var button: DesktopDictationButton?
+
+    var description: String {
+        if let button { return button.action == .start ? "desktop conversation microphone" : "desktop conversation stop" }
+        switch composer {
+        case .composer(_, .codex, _): return "Codex shortcut"
+        case .composer(_, .chat, _): return "ChatGPT desktop shortcut"
+        case .composer(_, .web, _): return "ChatGPT web shortcut"
+        default: return mode == .global ? "global shortcut" : "pass through"
         }
     }
 }
@@ -92,8 +180,15 @@ struct MicrophoneKey {
 }
 
 final class HotkeyListener {
+    private static let traceEnabled = CommandLine.arguments.contains("--trace-route")
+
+    private static func trace(_ message: @autoclosure () -> String) {
+        if traceEnabled { fputs(message() + "\n", stderr) }
+    }
+
     private var key = MicrophoneKey()
     private var router = DictationRouter()
+    private var desktopRecording: DesktopRecording?
     private var tap: CFMachPort?
     private var source: CFRunLoopSource?
 
@@ -114,7 +209,18 @@ final class HotkeyListener {
                 type: type, code: event.getIntegerValueField(.keyboardEventKeycode),
                 flags: event.flags, repeats: event.getIntegerValueField(.keyboardEventAutorepeat) != 0,
                 perform: {
-                    listener.handlePress()
+                    let mode = DictationMode.current
+                    guard let app = NSWorkspace.shared.frontmostApplication else { return false }
+                    if mode == .global {
+                        // Every plain microphone F5 is consumed in global mode.
+                        // Release the HID event before making synchronous AX
+                        // requests to the foreground app that receives input.
+                        DispatchQueue.main.async {
+                            _ = listener.handlePress(mode: mode, app: app)
+                        }
+                        return true
+                    }
+                    return listener.handlePress(mode: mode, app: app)
                 }
             )
             return consumed ? nil : Unmanaged.passUnretained(event)
@@ -141,6 +247,9 @@ final class HotkeyListener {
     }
 
     func stop() {
+        desktopRecording?.cancelWork()
+        desktopRecording = nil
+        router = DictationRouter()
         if let tap { CGEvent.tapEnable(tap: tap, enable: false) }
         if let source { CFRunLoopRemoveSource(CFRunLoopGetMain(), source, .commonModes) }
         if let tap { CFMachPortInvalidate(tap) }
@@ -151,25 +260,159 @@ final class HotkeyListener {
 
     deinit { stop() }
 
-    private func handlePress() -> Bool {
-        let mode = DictationMode.current
-        guard let app = NSWorkspace.shared.frontmostApplication else { return false }
-        let target = targetShortcut(in: app, includeChatGPT: mode == .global)
-        let route: DictationRoute?
-        if let target {
-            guard let origin = Self.origin(in: app, target: target) else { return mode == .global }
-            route = .composer(app.processIdentifier, target, origin)
-        } else { route = nil }
-        guard NSWorkspace.shared.frontmostApplication?.processIdentifier == app.processIdentifier else {
-            return mode == .global
+    static func currentRouteDescription() -> String {
+        guard let app = NSWorkspace.shared.frontmostApplication,
+              let selection = currentDestination(mode: .current, app: app) else { return "focus changed" }
+        return selection.description
+    }
+
+    private static func currentDestination(mode: DictationMode, app: NSRunningApplication) -> HotkeyDestination? {
+        guard NSWorkspace.shared.frontmostApplication?.processIdentifier == app.processIdentifier else { return nil }
+        let desktop = app.bundleIdentifier == "com.openai.codex"
+        var result = HotkeyDestination(mode: mode)
+        if desktop, mode == .global, let window = origin(in: app, target: .chat),
+           let button = desktopDictationControl(in: window) {
+            result.composer = .composer(app.processIdentifier, .chat, window)
+            result.button = button
+        } else if let target = targetShortcut(in: app, includeChatGPT: mode == .global) {
+            guard let original = origin(in: app, target: target) else { return nil }
+            result.composer = .composer(app.processIdentifier, target, original)
+            // Global mode already searched for the control. A recognized
+            // conversation can still use its built-in shortcut while the UI redraws.
+            if desktop, mode == .scoped { result.button = desktopDictationControl(in: original) }
         }
-        return router.press(mode: mode, composer: route, now: ProcessInfo.processInfo.systemUptime,
+        return NSWorkspace.shared.frontmostApplication?.processIdentifier == app.processIdentifier ? result : nil
+    }
+
+    private static func isForeground(_ session: DesktopRecording) -> Bool {
+        guard let app = NSWorkspace.shared.frontmostApplication, app.processIdentifier == session.pid,
+              let window = origin(in: app, target: .chat) else { return false }
+        return CFEqual(window, session.window)
+    }
+
+    // Only one bounded retry job exists for this recording. A second F5
+    // replaces any preview job with a request to finish the original session.
+    private func schedule(_ session: DesktopRecording, delays: ArraySlice<TimeInterval>,
+                          attempt: @escaping (DesktopRecording) -> Bool) {
+        guard let delay = delays.first else { return }
+        let work = DispatchWorkItem { [weak self, weak session] in
+            guard let self, let session, self.desktopRecording === session,
+                  session.scheduled?.isCancelled == false else { return }
+            session.scheduled = nil
+            if !attempt(session) { self.schedule(session, delays: delays.dropFirst(), attempt: attempt) }
+        }
+        session.scheduled = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
+    }
+
+    private func beganDesktopRecording(_ session: DesktopRecording, preview: Bool) {
+        desktopRecording?.cancelWork()
+        desktopRecording = session
+        router = DictationRouter()
+        Self.trace("desktop recording started")
+        guard preview, wantsDesktopLivePreview() else { return }
+        schedule(session, delays: [0.20, 0.35, 0.55, 0.8, 1.0]) { active in
+            guard Self.isForeground(active), wantsDesktopLivePreview() else { return true }
+            if showDesktopLivePreview(in: active.window) {
+                Self.trace("desktop preview shown")
+                return true
+            }
+            return false
+        }
+    }
+
+    // desktopStopControl revalidates the original window and the enabled Stop
+    // action immediately before returning. It also works in a background window.
+    private func sendStop(_ stop: AXUIElement, for session: DesktopRecording) -> Bool {
+        let result = AXUIElementPerformAction(stop, kAXPressAction as CFString)
+        Self.trace("desktop stop AXPress result=\(result.rawValue)")
+        if result == .success || result == .cannotComplete {
+            session.phase.stopSent = ProcessInfo.processInfo.systemUptime
+            session.phase.stopAcknowledged = result == .success
+            return true
+        }
+        return false
+    }
+
+    private func finishOwnedDesktop() -> Bool {
+        guard let session = desktopRecording else { return false }
+        session.cancelWork()
+        guard NSRunningApplication(processIdentifier: session.pid)?.bundleIdentifier == "com.openai.codex" else {
+            desktopRecording = nil
+            return false
+        }
+        let now = ProcessInfo.processInfo.systemUptime
+        let stop = desktopStopControl(in: session.window)
+        let input = stop == nil ? Self.recording(.composer(session.pid, .chat, session.window)) : nil
+        let focused = Self.isForeground(session)
+        let checkIdle = stop == nil && (input != true || session.phase.stopAcknowledged) &&
+            focused && now - session.phase.began >= 1.5
+        let idle = checkIdle && desktopDictationControl(in: session.window)?.action == .start
+        switch session.phase.next(now: now, hasStop: stop != nil, inputActive: input,
+                                  visibleIdle: idle, inOriginalWindow: focused) {
+        case .released:
+            desktopRecording = nil
+            return false
+        case .retire:
+            desktopRecording = nil
+            return true
+        case .stop:
+            if let stop, sendStop(stop, for: session) { return true }
+        case .wait:
+            if session.phase.stopSent != nil { return true }
+        }
+        // If the second key arrived before the recording controls mounted,
+        // complete that key as soon as the explicit Stop appears. Never start.
+        schedule(session, delays: [0.12, 0.22, 0.40, 0.65, 0.8]) { [weak self] active in
+            guard let self else { return true }
+            guard let stop = desktopStopControl(in: active.window) else { return false }
+            return self.sendStop(stop, for: active)
+        }
+        return true
+    }
+
+    private func handlePress(mode: DictationMode, app: NSRunningApplication) -> Bool {
+        if finishOwnedDesktop() { return true }
+        guard let selection = Self.currentDestination(mode: mode, app: app) else { return mode == .global }
+        var button = DesktopButtonPress(match: selection.button)
+        var started: (session: DesktopRecording, preview: Bool)?
+        func pressButton(in window: AXUIElement, only action: ComposerButtonAction? = nil) -> Bool {
+            guard NSWorkspace.shared.frontmostApplication?.processIdentifier == app.processIdentifier,
+                  let focused = Self.origin(in: app, target: .chat), CFEqual(focused, window) else { return true }
+            return button.perform(only: action, recheck: desktopDictationAction, rediscover: {
+                desktopDictationControl(in: window)
+            }, press: { element, action in
+                let result = AXUIElementPerformAction(element, kAXPressAction as CFString)
+                Self.trace("desktop \(action == .start ? "microphone" : "stop") AXPress result=\(result.rawValue)")
+                if action == .start && (result == .success || result == .cannotComplete) {
+                    started = (DesktopRecording(pid: app.processIdentifier, window: window,
+                                                now: ProcessInfo.processInfo.systemUptime), result == .success)
+                }
+            })
+        }
+        let current = selection.composer
+        let consumed = router.press(mode: mode, composer: current, now: ProcessInfo.processInfo.systemUptime,
                             recording: Self.recording, finishComposer: { prior in
-            guard case let .composer(_, target, origin) = prior else { return false }
-            return finishComposerDictation(in: origin, target: target)
-        }, globalRecorderVisible: Self.globalRecorderVisible, send: Self.dispatch) {
+            guard case let .composer(pid, target, original) = prior else { return false }
+            // Work and Codex share a desktop window. The current observation
+            // can finish a previous recording without traversing its controls twice.
+            if case let .composer(currentPID, currentTarget, window) = current,
+               currentPID == pid, currentTarget != .web, target != .web, CFEqual(window, original) {
+                return pressButton(in: original, only: .stop)
+            }
+            let stopped = finishComposerDictation(in: original, target: target)
+            if stopped { Self.trace("previous composer stop AXPress result=0") }
+            return stopped
+        }, globalRecorderVisible: Self.globalRecorderVisible, send: { route in
+            if case let .composer(_, target, original) = route, target != .web, pressButton(in: original) {
+                return true
+            }
+            return Self.dispatch(route)
+        }) {
             DispatchQueue.main.async { showGlobalSetup() }
         }
+        if let started { beganDesktopRecording(started.session, preview: started.preview) }
+        return consumed
     }
 
     private static func attribute(_ element: AXUIElement, _ name: String) -> CFTypeRef? {
@@ -272,7 +515,11 @@ final class HotkeyListener {
     }
 
     private static func dispatch(_ route: DictationRoute) -> Bool {
-        guard case let .composer(pid, target, original) = route else { return GlobalRelay.send() }
+        guard case let .composer(pid, target, original) = route else {
+            let sent = GlobalRelay.send()
+            trace(sent ? "global shortcut posted" : "global shortcut unavailable")
+            return sent
+        }
         guard let app = NSWorkspace.shared.frontmostApplication, app.processIdentifier == pid,
               let current = origin(in: app, target: target), CFEqual(current, original),
               NSWorkspace.shared.frontmostApplication?.processIdentifier == pid,
@@ -285,6 +532,7 @@ final class HotkeyListener {
         up.flags = flags
         down.postToPid(pid)
         up.postToPid(pid)
+        trace(target == .web ? "web composer shortcut posted" : "desktop composer shortcut posted")
         return true
     }
 }

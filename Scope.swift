@@ -33,6 +33,12 @@ private struct AXQuery {
               let values = result as? [Any], values.count == keys.count else { return [] }
         return values
     }
+    func canPress(_ element: AXUIElement) -> Bool {
+        guard prepare(element) else { return false }
+        var names: CFArray?
+        return AXUIElementCopyActionNames(element, &names) == .success &&
+            (names as? [String])?.contains(kAXPressAction as String) == true
+    }
     func children(_ element: AXUIElement) -> [AXUIElement] {
         value(element, "AXChildren") as? [AXUIElement] ?? []
     }
@@ -92,7 +98,10 @@ private func hasCodexTerminal(app: AXUIElement, query: AXQuery) -> Bool {
 }
 
 private let codexModeNames: Set<String> = ["Switch mode, current mode: Codex", "切换模式，当前模式：Codex", "切換模式，目前模式：Codex"]
-private let chatModeNames: Set<String> = ["Switch mode, current mode: ChatGPT", "切换模式，当前模式：ChatGPT", "切換模式，目前模式：ChatGPT"]
+private let chatModeNames: Set<String> = [
+    "Switch mode, current mode: ChatGPT", "切换模式，当前模式：ChatGPT", "切換模式，目前模式：ChatGPT",
+    "Switch mode, current mode: ChatGPT Work", "切换模式，当前模式：ChatGPT 工作", "切換模式，目前模式：ChatGPT 工作"
+]
 private let homeNames: Set<String> = ["Home", "首页", "主页", "首頁", "主頁"]
 private let buttonRoles: Set<String> = ["AXButton", "AXMenuButton", "AXPopUpButton", "AXComboBox"]
 private let skipRoles: Set<String> = ["AXArticle", "AXList", "AXTable", "AXOutline", "AXTextArea", "AXTextField", "AXStaticText", "AXMenu", "AXMenuBar", "AXImage"]
@@ -156,14 +165,226 @@ private func focusedDesktopComposer(app: AXUIElement, query: AXQuery) -> Bool {
     return false
 }
 
+enum ComposerButtonAction: Equatable {
+    case start, stop
+}
+
+private let desktopButtonNames: [String: ComposerButtonAction] = [
+    "Dictate": .start, "听写": .start, "聽寫": .start,
+    "Stop dictation": .stop, "停止听写": .stop, "停止聽寫": .stop
+]
+
+private func buttonAction(_ button: AXUIElement, query: AXQuery) -> ComposerButtonAction? {
+    let fields = query.values(button, ["AXRole", "AXEnabled", "AXTitle", "AXDescription"])
+    guard fields.count == 4, fields[0] as? String == "AXButton", fields[1] as? Bool == true else { return nil }
+    // Electron's native AXDescription supplies the accessible name for an icon
+    // button. If it has a visible title as well, both must name the same action.
+    let labels = fields.suffix(2).compactMap { $0 as? String }.filter { !$0.isEmpty }
+    guard let first = labels.first, let action = desktopButtonNames[first],
+          labels.allSatisfy({ desktopButtonNames[$0] == action }), query.canPress(button) else { return nil }
+    return action
+}
+
+private func frontmostChatWindow(_ window: AXUIElement, query: AXQuery) -> AXUIElement? {
+    guard let owner = NSWorkspace.shared.frontmostApplication, owner.bundleIdentifier == "com.openai.codex" else { return nil }
+    let app = AXUIElementCreateApplication(owner.processIdentifier)
+    guard let current = element(query.value(app, "AXFocusedWindow")), CFEqual(current, window),
+          query.value(window, "AXSubrole") as? String == "AXStandardWindow",
+          (query.value(window, "AXSheets") as? [AXUIElement])?.isEmpty != false else { return nil }
+    return app
+}
+
+private func hitAtCenter(_ button: AXUIElement, query: AXQuery) -> Bool {
+    let geometry = query.values(button, ["AXPosition", "AXSize", "AXHidden"])
+    guard geometry.count == 3, geometry[2] as? Bool != true,
+          CFGetTypeID(geometry[0] as CFTypeRef) == AXValueGetTypeID(),
+          CFGetTypeID(geometry[1] as CFTypeRef) == AXValueGetTypeID() else { return false }
+    var point = CGPoint.zero, size = CGSize.zero
+    guard AXValueGetValue(geometry[0] as! AXValue, .cgPoint, &point),
+          AXValueGetValue(geometry[1] as! AXValue, .cgSize, &size), size.width > 0, size.height > 0 else { return false }
+    var hit: AXUIElement?
+    let system = AXUIElementCreateSystemWide()
+    AXUIElementSetMessagingTimeout(system, 0.025)
+    guard AXUIElementCopyElementAtPosition(system, Float(point.x + size.width / 2),
+                                          Float(point.y + size.height / 2), &hit) == .success else { return false }
+    // Electron may expose the microphone's image as the hit element.
+    for _ in 0..<12 {
+        guard let current = hit, query.hasTime else { return false }
+        if CFEqual(current, button) { return true }
+        hit = element(query.value(current, "AXParent"))
+    }
+    return false
+}
+
+func desktopDictationAction(of button: AXUIElement) -> ComposerButtonAction? {
+    let query = AXQuery()
+    guard let window = element(query.value(button, "AXWindow")),
+          frontmostChatWindow(window, query: query) != nil,
+          let action = buttonAction(button, query: query),
+          action == .stop || hitAtCenter(button, query: query) else { return nil }
+    return action
+}
+
+private func isComposerContainer(_ classes: Any) -> Bool {
+    (classes as? [String] ?? []).contains { $0.contains("--thread-composer-") }
+}
+
+private func isDesktopPage(_ node: AXUIElement, query: AXQuery) -> Bool {
+    guard let url = urlValue(query.value(node, "AXURL")) else { return false }
+    return url.scheme == "app" && url.host == "-"
+}
+
+private let previewShowNames: Set<String> = [
+    "Show live transcription", "显示实时转写文本", "顯示即時轉錄文字"
+]
+private let previewHideNames: Set<String> = [
+    "Hide live transcription", "隐藏实时转写文本", "隱藏即時轉錄文字"
+]
+private let previewHintNames: Set<String> = [
+    "Click to see live transcription", "点击查看实时转写文本", "點選即可查看即時轉錄文字"
+]
+
+private func controlName(_ node: AXUIElement, query: AXQuery) -> String? {
+    let fields = query.values(node, ["AXEnabled", "AXHidden", "AXTitle", "AXDescription"])
+    guard fields.count == 4, fields[0] as? Bool == true, fields[1] as? Bool != true else { return nil }
+    let labels = fields.suffix(2).compactMap { $0 as? String }.filter { !$0.isEmpty }
+    guard let first = labels.first, labels.allSatisfy({ $0 == first }) else { return nil }
+    return first
+}
+
+private func previewIsOn(_ node: AXUIElement, query: AXQuery) -> Bool? {
+    guard query.value(node, "AXRole") as? String == "AXCheckBox",
+          let name = controlName(node, query: query), previewShowNames.contains(name) || previewHideNames.contains(name),
+          let state = query.value(node, "AXValue") as? NSNumber else { return nil }
+    if previewHideNames.contains(name) || state.intValue == 1 { return true }
+    return state.intValue == 0 ? false : nil
+}
+
+private enum ControlSearch { case routing, stopOnly, preview }
+private struct DesktopControls {
+    var starts: [(AXUIElement, Bool)] = []
+    var stops: [AXUIElement] = []
+    var toggles: [AXUIElement] = []
+    var hints: [AXUIElement] = []
+
+    func preferred() -> (button: AXUIElement, action: ComposerButtonAction)? {
+        if !stops.isEmpty { return stops.count == 1 ? (stops[0], .stop) : nil }
+        let near = starts.filter { $0.1 }
+        let candidates = near.isEmpty ? starts : near
+        guard candidates.count == 1 else { return nil }
+        return (candidates[0].0, .start)
+    }
+}
+
+// The editor and recording popup may coexist with another copy of the composer
+// in the same accessibility tree. Inspect the whole native page before choosing.
+private func desktopControls(_ window: AXUIElement, focus: AXUIElement? = nil,
+                             search: ControlSearch, query: AXQuery) -> DesktopControls? {
+    var result = DesktopControls()
+    var queue = [(window, false, false, false)], index = 0
+    while index < queue.count, index < 1400, query.hasTime {
+        let (node, insidePage, insideComposer, nearFocus) = queue[index]
+        index += 1
+        let fields = query.values(node, ["AXRole", "AXDOMIdentifier", "AXDOMClassList", "AXSubrole"])
+        guard fields.count == 4, let role = fields[0] as? String, !skipRoles.contains(role),
+              role != "AXLink", role != "AXSheet", fields[3] as? String != "AXDialog",
+              fields[1] as? String != "app-shell-sidebar" else { continue }
+        let page: Bool
+        if role == "AXWebArea" {
+            guard !insidePage, isDesktopPage(node, query: query) else { continue }
+            page = true
+        } else { page = insidePage }
+        let composer = insideComposer || (page && isComposerContainer(fields[2]))
+        let focused = nearFocus || focus.map { CFEqual($0, node) } == true
+        if role == "AXButton" {
+            guard page, let name = controlName(node, query: query) else { continue }
+            if desktopButtonNames[name] == .stop, query.canPress(node) {
+                result.stops.append(node)
+            } else if search == .routing, composer, desktopButtonNames[name] == .start,
+                      hitAtCenter(node, query: query), query.canPress(node) {
+                result.starts.append((node, focused))
+            } else if search == .preview, previewHintNames.contains(name), hitAtCenter(node, query: query) {
+                result.hints.append(node)
+            }
+        } else if role == "AXCheckBox" {
+            if page, search == .preview, previewIsOn(node, query: query) != nil { result.toggles.append(node) }
+        } else if !buttonRoles.contains(role) {
+            queue.append(contentsOf: query.children(node).prefix(96).map { ($0, page, composer, focused) })
+        }
+    }
+    return index == queue.count && query.hasTime ? result : nil
+}
+
+private func focusedComposer(_ app: AXUIElement, query: AXQuery) -> (allowed: Bool, nearest: AXUIElement?) {
+    var focus = element(query.value(app, "AXFocusedUIElement")), nearest: AXUIElement?
+    var page = false
+    for _ in 0..<56 {
+        guard let node = focus, query.hasTime else { break }
+        let fields = query.values(node, ["AXRole", "AXDOMClassList", "AXParent", "AXSubrole"])
+        guard fields.count == 4, let role = fields[0] as? String, role != "AXWindow" else { break }
+        if role == "AXSheet" || fields[3] as? String == "AXDialog" { return (false, nil) }
+        if role == "AXWebArea" {
+            guard !page, isDesktopPage(node, query: query) else { return (false, nil) }
+            page = true
+        } else if !page, nearest == nil, isComposerContainer(fields[1]) { nearest = node }
+        focus = element(fields[2])
+    }
+    return (true, page ? nearest : nil)
+}
+
+func desktopDictationControl(in window: AXUIElement) -> (button: AXUIElement, action: ComposerButtonAction)? {
+    let query = AXQuery()
+    guard let app = frontmostChatWindow(window, query: query) else { return nil }
+    let focus = focusedComposer(app, query: query)
+    guard focus.allowed, let controls = desktopControls(window, focus: focus.nearest, search: .routing, query: query),
+          frontmostChatWindow(window, query: query) != nil else { return nil }
+    return controls.preferred()
+}
+
+// May be queried for the original background window to finish a session the
+// utility started. Stop is distinct from Cancel, Stop generating, and Send.
+func desktopStopControl(in window: AXUIElement) -> AXUIElement? {
+    let query = AXQuery()
+    var pid: pid_t = 0
+    guard AXUIElementGetPid(window, &pid) == .success,
+          NSRunningApplication(processIdentifier: pid)?.bundleIdentifier == "com.openai.codex",
+          query.value(window, "AXSubrole") as? String == "AXStandardWindow",
+          (query.value(window, "AXSheets") as? [AXUIElement])?.isEmpty != false,
+          let controls = desktopControls(window, search: .stopOnly, query: query), controls.stops.count == 1 else { return nil }
+    let stop = controls.stops[0]
+    guard let owner = element(query.value(stop, "AXWindow")), CFEqual(owner, window),
+          buttonAction(stop, query: query) == .stop else { return nil }
+    return stop
+}
+
+func showDesktopLivePreview(in window: AXUIElement) -> Bool {
+    let query = AXQuery()
+    guard frontmostChatWindow(window, query: query) != nil,
+          let controls = desktopControls(window, search: .preview, query: query),
+          controls.stops.count == 1, controls.toggles.count == 1 else { return false }
+    let stop = controls.stops[0], toggle = controls.toggles[0]
+    guard let isOn = previewIsOn(toggle, query: query) else { return false }
+    if isOn { return true }
+    let hint = controls.hints.count == 1 ? controls.hints[0] : nil
+    let button = hint ?? toggle
+    guard frontmostChatWindow(window, query: query) != nil,
+          let owner = element(query.value(button, "AXWindow")), CFEqual(owner, window),
+          buttonAction(stop, query: query) == .stop, query.canPress(button),
+          hint == nil || (previewHintNames.contains(controlName(button, query: query) ?? "") && hitAtCenter(button, query: query)),
+          previewIsOn(toggle, query: query) == false else { return false }
+    return AXUIElementPerformAction(button, kAXPressAction as CFString) == .success
+}
+
 // A finish action may only press the explicit dictation control of the original
 // window or web area. The caller keeps that identity across focus changes.
 func finishComposerDictation(in original: AXUIElement, target: DictationTarget) -> Bool {
-    let query = AXQuery()
-    if target == .web {
-        guard query.value(original, "AXRole") as? String == "AXWebArea",
-              let url = urlValue(query.value(original, "AXURL")), isChatGPTWebURL(url) else { return false }
+    if target != .web {
+        guard let stop = desktopStopControl(in: original) else { return false }
+        return AXUIElementPerformAction(stop, kAXPressAction as CFString) == .success
     }
+    let query = AXQuery()
+    guard query.value(original, "AXRole") as? String == "AXWebArea",
+          let url = urlValue(query.value(original, "AXURL")), isChatGPTWebURL(url) else { return false }
     let stopNames: Set<String> = ["Stop dictation", "停止听写", "停止聽寫"]
     var queue = [original]
     var index = 0

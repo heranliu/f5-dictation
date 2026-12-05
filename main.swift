@@ -32,13 +32,8 @@ if arguments.contains("--prepare") {
     exit(ready ? 0 : 1)
 }
 
-if arguments.contains("--scope") {
-    switch targetShortcut(includeChatGPT: DictationMode.current == .global) {
-    case .codex: print("Codex")
-    case .chat: print("ChatGPT desktop")
-    case .web: print("ChatGPT web")
-    case nil: print(DictationMode.current == .global ? "global dictation" : "pass through")
-    }
+if arguments.contains("--scope") || arguments.contains("--route") {
+    print(HotkeyListener.currentRouteDescription())
     exit(0)
 }
 

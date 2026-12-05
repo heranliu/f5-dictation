@@ -108,6 +108,79 @@ recording = false
 tap()
 precondition(sent.last == web)
 
+func testDesktopButtonPress() {
+    let first = AXUIElementCreateApplication(191)
+    let replacement = AXUIElementCreateApplication(192)
+    var hits = [AXUIElement]()
+    var searches = 0
+    var current: ComposerButtonAction? = .start
+    var replacementAction: ComposerButtonAction = .start
+    func action(of button: AXUIElement) -> ComposerButtonAction? {
+        CFEqual(button, first) ? current : replacementAction
+    }
+    func rediscover() -> DesktopDictationButton? {
+        searches += 1
+        return (replacement, replacementAction)
+    }
+    var start = DesktopButtonPress(match: (first, .start))
+    precondition(!start.perform(only: .stop, recheck: action, rediscover: rediscover, press: { button, _ in hits.append(button) }))
+    precondition(start.perform(recheck: action, rediscover: rediscover, press: { button, _ in hits.append(button) }))
+    precondition(start.perform(recheck: action, rediscover: rediscover, press: { button, _ in hits.append(button) }))
+    precondition(hits.count == 1 && CFEqual(hits[0], first) && searches == 0)
+
+    // React replaced the node. Only retry discovery before dispatch and only
+    // when the replacement still represents the very same requested action.
+    var stale = DesktopButtonPress(match: (first, .start))
+    current = nil
+    precondition(stale.perform(recheck: action, rediscover: rediscover, press: { button, _ in hits.append(button) }))
+    precondition(hits.count == 2 && CFEqual(hits[1], replacement) && searches == 1)
+
+    var lostStop = DesktopButtonPress(match: (first, .stop))
+    current = .start
+    precondition(lostStop.perform(only: .stop, recheck: action, rediscover: rediscover, press: { button, _ in hits.append(button) }))
+    precondition(hits.count == 2 && searches == 2 && lostStop.consumed)
+    var stop = DesktopButtonPress(match: (first, .stop))
+    replacementAction = .stop
+    current = .stop
+    precondition(stop.perform(only: .stop, recheck: action, rediscover: rediscover, press: { button, _ in hits.append(button) }))
+    precondition(hits.count == 3 && CFEqual(hits[2], first))
+    var absent = DesktopButtonPress(match: nil)
+    precondition(!absent.perform(recheck: action, rediscover: rediscover, press: { button, _ in hits.append(button) }))
+    precondition(searches == 2 && hits.count == 3)
+}
+
+testDesktopButtonPress()
+
+func testOwnedDesktopRecording() {
+    var phase = DesktopRecordingPhase(began: 10)
+    func next(_ now: TimeInterval, stop: Bool, mic: Bool?, idle: Bool, focused: Bool = true) -> DesktopFinishStep {
+        phase.next(now: now, hasStop: stop, inputActive: mic, visibleIdle: idle, inOriginalWindow: focused)
+    }
+    // For a fast double press the renderer may still expose the old idle button.
+    precondition(next(10.1, stop: false, mic: false, idle: true) == .wait)
+    precondition(next(10.3, stop: true, mic: false, idle: true) == .stop)
+    // A duplicate idle composer cannot restart an active recording.
+    precondition(next(15, stop: false, mic: true, idle: true) == .wait)
+    precondition(next(15, stop: true, mic: true, idle: true) == .stop)
+    precondition(next(15, stop: true, mic: true, idle: false, focused: false) == .stop)
+    // A manually ended session must release the next key when input is idle.
+    precondition(next(15, stop: false, mic: false, idle: true) == .released)
+    precondition(next(15, stop: false, mic: false, idle: false, focused: false) == .released)
+    precondition(next(15, stop: false, mic: nil, idle: false, focused: false) == .retire)
+    phase.stopSent = 15
+    precondition(next(15.1, stop: true, mic: true, idle: false) == .wait)
+    precondition(next(16, stop: false, mic: true, idle: true) == .wait)
+    phase.stopAcknowledged = true
+    precondition(next(16, stop: false, mic: true, idle: true) == .released)
+    precondition(next(16, stop: true, mic: true, idle: true) == .stop)
+}
+testOwnedDesktopRecording()
+
+precondition(desktopPreviewEnabled(in: "[desktop]\ndictationAlwaysShowLiveTranscription = true"))
+precondition(!desktopPreviewEnabled(in: "[desktop]\ndictationAlwaysShowLiveTranscription = false"))
+precondition(!desktopPreviewEnabled(in: "[other]\ndictationAlwaysShowLiveTranscription = true"))
+precondition(!desktopPreviewEnabled(in: "[desktop]\n"))
+
 func binding(_ json: String) -> Bool {
     GlobalRelay.matchesKeybindings(Data(json.utf8))
 }
