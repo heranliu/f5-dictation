@@ -13,7 +13,9 @@ Click **🎙 F5** in the Mac menu bar to choose a mode. The app remembers your s
 - **Only in ChatGPT Web and Codex** (default). The table below shows how the key works in each context.
 - **In all apps**. Both taps go to the ChatGPT desktop app’s global dictation shortcut. Place the cursor in an editable text field, tap F5 to speak, and tap it again to finish and insert the text.
 
-For first-time setup, choose **Set Up Global Dictation…** in the menu. In ChatGPT, open **Settings → Voice → Dictation** and set **Single-tap shortcut** to **Control + Option + Shift + D (⌃⌥⇧D)**. Return to the F5 menu and choose **In all apps**. Keep ChatGPT desktop running. On first use, ChatGPT may ask for Microphone, Input Monitoring, and Accessibility permissions. If the shortcut becomes unavailable in global mode, pressing F5 opens the setup instructions. Text insertion depends on the destination field. Secure fields such as password boxes may restrict dictation.
+Choosing **In all apps** saves your preference immediately. If the menu shows **Waiting for ChatGPT’s global shortcut**, choose **Set Up Global Dictation…** to see its status. For first-time setup, open **Settings → Voice → Dictation** in ChatGPT and set **Single-tap shortcut** to **Control + Option + Shift + D (⌃⌥⇧D)**. Keep ChatGPT desktop running. On first use, it may ask for Microphone, Input Monitoring, and Accessibility permissions. Secure fields such as password boxes may restrict dictation.
+
+If the ChatGPT setup window shows “Something went wrong…”, finish any active work, quit ChatGPT with ⌘Q, and reopen it. This reloads the setup window and saved shortcuts. Open the F5 menu again to check whether the shortcut listener is ready.
 
 ### Default mode behavior
 

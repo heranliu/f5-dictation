@@ -47,7 +47,8 @@ if arguments.contains("--login-status") {
 }
 
 if arguments.contains("--status") {
-    print("mode=\(DictationMode.current.rawValue) accessibility=\(AXIsProcessTrusted()) globalShortcutReady=\(GlobalRelay.ready())")
+    let shortcut = GlobalRelay.availability()
+    print("mode=\(DictationMode.current.rawValue) accessibility=\(AXIsProcessTrusted()) globalShortcutReady=\(shortcut == .ready) globalShortcutState=\(shortcut.rawValue)")
     exit(0)
 }
 
@@ -80,13 +81,7 @@ let previousInstances = arguments.contains("--upgrade")
     ? NSRunningApplication.runningApplications(withBundleIdentifier: Bundle.main.bundleIdentifier ?? "")
         .filter { $0.processIdentifier != getpid() && $0.bundleURL?.standardizedFileURL == Bundle.main.bundleURL.standardizedFileURL }
     : []
-let menu = ModeSettingsMenu(allowModeChange: { mode in
-    if mode == .global && !GlobalRelay.ready() {
-        showGlobalSetup()
-        return false
-    }
-    return true
-}, openGlobalSettings: showGlobalSetup)
+let menu = ModeSettingsMenu(globalShortcutReady: GlobalRelay.ready, openGlobalSettings: showGlobalSetup)
 
 func enableListener() -> Bool {
     let ready = AXIsProcessTrusted() && listener.start()

@@ -3,6 +3,10 @@ import Carbon
 import Darwin
 
 enum GlobalRelay {
+    enum Availability: String {
+        case appClosed, shortcutMissing, listenerInactive, ready
+    }
+
     private struct Binding: Decodable {
         let command: String
         let key: String?
@@ -13,14 +17,20 @@ enum GlobalRelay {
 
     // ChatGPT stores the selected command in its keyboard settings. Its live
     // release monitor distinguishes an active shortcut from a saved preference.
-    static func ready() -> Bool {
+    static func availability() -> Availability {
         let apps = NSRunningApplication.runningApplications(withBundleIdentifier: "com.openai.codex")
-        guard !apps.isEmpty, hasConfiguredShortcut() else { return false }
-        return apps.contains { app in
+        guard !apps.isEmpty else { return .appClosed }
+        guard hasConfiguredShortcut() else { return .shortcutMissing }
+        let registered = apps.contains { app in
             guard !app.isTerminated, let url = app.bundleURL else { return false }
             let monitor = url.appendingPathComponent("Contents/Resources/native/bare-modifier-monitor")
             return hasMonitor(parent: app.processIdentifier, executable: monitor.path)
         }
+        return registered ? .ready : .listenerInactive
+    }
+
+    static func ready() -> Bool {
+        availability() == .ready
     }
 
     static func send() -> Bool {
