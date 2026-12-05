@@ -8,7 +8,7 @@ Tap the microphone key to start dictating and tap it again to finish. By default
 
 ## Choose where F5 works
 
-Click **🎙 F5** in the Mac menu bar to choose a mode. The app remembers your selection.
+Click the microphone and waveform icon in the Mac menu bar to choose a mode. The app remembers your selection.
 
 - **Only in ChatGPT Web and Codex** (default). The table below shows how the key works in each context.
 - **In all apps**. Both taps go to the ChatGPT desktop app’s global dictation shortcut. Place the cursor in an editable text field, tap F5 to speak, and tap it again to finish and insert the text.
@@ -26,6 +26,16 @@ If the ChatGPT setup window shows “Something went wrong…”, finish any acti
 | Another app, another site, or the browser address bar | Passes the original key event through. |
 
 Use the physical key with the microphone symbol, usually in the F5 position. The utility recognizes the macOS microphone key event (key code 176). A standard F5 event keeps its normal function. Holding the key triggers the shortcut once.
+
+## Hide or restore the menu bar icon
+
+Choose **Settings…** from the F5 menu and clear **Show icon in the menu bar**. F5 continues to work in the background. To return to Settings, open **F5 听写** from Applications in Finder or search for it with Spotlight. Look for the white microphone on a teal keycap. You can change the dictation scope there or select the checkbox to restore the icon.
+
+## See words while you speak
+
+In **Only in ChatGPT Web and Codex** mode, F5 starts the conversation’s built-in dictation. When Live Dictation is available, click the waveform while speaking to see the transcript. In the ChatGPT desktop app, enable **Settings → Voice → Dictation → Always show live transcription** to start each supported recording with the preview visible. These controls use the dictation included with ChatGPT and require no separate API key. [ChatGPT release notes](https://help.openai.com/en/articles/6825453-chatgpt-release-notes)
+
+In **In all apps** mode, the current ChatGPT desktop app displays a waveform while recording and inserts the finished transcript into the active text field after the second tap.
 
 ## Background resource use
 
@@ -61,7 +71,7 @@ You need macOS 13 or later, Xcode Command Line Tools, and an Apple keyboard that
 
 To start it at login, run `open -g -W -n -a '/Applications/F5 听写.app' --args --enable-login`. To uninstall, use the same command with `--disable-login`, quit **F5Dictation** in Activity Monitor, then move the app to the Trash and remove its Accessibility permission.
 
-After replacing an installed build, run `open -g -n -a '/Applications/F5 听写.app' --args --upgrade`. If the menu bar shows **F5 !**, choose **Enable Accessibility…** and authorize the updated build in System Settings. The new instance retires the previous one once it can receive key events.
+After replacing an installed build, run `open -g -n -a '/Applications/F5 听写.app' --args --upgrade`. If the F5 menu or Settings window offers **Enable Accessibility…**, use it to authorize the updated build in System Settings. If macOS still lists the previous build, remove its entry with **−**, add the installed app from **Applications** with **+**, and enable it. The updated app takes over once it can receive key events.
 
 ## Permissions and audio
 

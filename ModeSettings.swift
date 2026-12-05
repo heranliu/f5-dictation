@@ -8,6 +8,11 @@ enum DictationMode: String {
 }
 
 extension UserDefaults {
+    var showsMenuBarIcon: Bool {
+        get { object(forKey: "showsMenuBarIcon") as? Bool ?? true }
+        set { set(newValue, forKey: "showsMenuBarIcon") }
+    }
+
     var dictationMode: DictationMode {
         get {
             string(forKey: "dictationMode").flatMap(DictationMode.init(rawValue:)) ?? .scoped
@@ -17,9 +22,9 @@ extension UserDefaults {
 }
 
 /// Owns the menu bar item for the lifetime of the app.
-final class ModeSettingsMenu: NSObject, NSMenuDelegate {
+final class ModeSettingsMenu: NSObject, NSMenuDelegate, NSApplicationDelegate, NSWindowDelegate {
     let menu = NSMenu()
-    private let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+    private let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
     private let scopedItem = NSMenuItem()
     private let globalItem = NSMenuItem()
     private let permissionItem = NSMenuItem()
@@ -27,6 +32,12 @@ final class ModeSettingsMenu: NSObject, NSMenuDelegate {
     private let defaults: UserDefaults
     private let globalShortcutReady: () -> Bool
     private let openGlobalSettings: (() -> Void)?
+    private var settingsWindow: NSWindow?
+    private weak var visibilityCheckbox: NSButton?
+    private weak var scopePicker: NSPopUpButton?
+    private weak var permissionButton: NSButton?
+
+    var isIconVisible: Bool { statusItem.isVisible }
 
     init(defaults: UserDefaults = .standard, globalShortcutReady: @escaping () -> Bool,
          openGlobalSettings: (() -> Void)? = nil) {
@@ -38,9 +49,11 @@ final class ModeSettingsMenu: NSObject, NSMenuDelegate {
         let appName = localizedText("F5 Dictation", "F5 听写", "F5 聽寫")
         statusItem.autosaveName = "F5Dictation"
         if let button = statusItem.button {
-            button.title = "F5"
-            button.image = NSImage(systemSymbolName: "mic", accessibilityDescription: nil)
-            button.imagePosition = .imageLeading
+            let symbol = NSImage(systemSymbolName: "waveform.and.mic", accessibilityDescription: nil)
+                ?? NSImage(systemSymbolName: "waveform", accessibilityDescription: nil)
+            button.image = symbol?.withSymbolConfiguration(.init(pointSize: 15, weight: .medium))
+            button.image?.isTemplate = true
+            button.imagePosition = .imageOnly
             button.setAccessibilityLabel(appName)
         }
         menu.title = appName
@@ -69,10 +82,14 @@ final class ModeSettingsMenu: NSObject, NSMenuDelegate {
                                      action: #selector(openSettings), keyEquivalent: "")
             setup.target = self
         }
+        let settings = menu.addItem(withTitle: localizedText("Settings…", "设置…", "設定…"),
+                                    action: #selector(showPreferences), keyEquivalent: ",")
+        settings.target = self
         let quit = menu.addItem(withTitle: localizedText("Quit F5 Dictation", "退出 F5 听写", "結束 F5 聽寫"),
                                 action: #selector(quitApp), keyEquivalent: "")
         quit.target = self
         statusItem.menu = menu
+        statusItem.isVisible = defaults.showsMenuBarIcon
         display(defaults.dictationMode)
     }
 
@@ -90,6 +107,8 @@ final class ModeSettingsMenu: NSObject, NSMenuDelegate {
         scopedItem.state = mode == .scoped ? .on : .off
         globalItem.state = mode == .global ? .on : .off
         pendingShortcutItem.isHidden = mode == .scoped || globalShortcutReady()
+        scopePicker?.selectItem(at: mode == .scoped ? 0 : 1)
+        permissionButton?.isHidden = permissionItem.isHidden
         let title = mode == .scoped ? scopedItem.title : globalItem.title
         var details = [title]
         if !permissionItem.isHidden { details.append(permissionItem.title) }
@@ -103,8 +122,90 @@ final class ModeSettingsMenu: NSObject, NSMenuDelegate {
     func setListenerReady(_ ready: Bool) {
         guard permissionItem.isHidden != ready else { return }
         permissionItem.isHidden = ready
-        statusItem.button?.title = ready ? "F5" : "F5 !"
         display(defaults.dictationMode)
+    }
+
+    @objc private func changeVisibility(_ sender: NSButton) {
+        defaults.showsMenuBarIcon = sender.state == .on
+        statusItem.isVisible = defaults.showsMenuBarIcon
+    }
+
+    @objc private func changeScope(_ sender: NSPopUpButton) {
+        selectMode(sender.indexOfSelectedItem == 0 ? scopedItem : globalItem)
+    }
+
+    @objc func showPreferences() {
+        if settingsWindow == nil { settingsWindow = makeSettingsWindow() }
+        visibilityCheckbox?.state = defaults.showsMenuBarIcon ? .on : .off
+        display(defaults.dictationMode)
+        NSApp.activate(ignoringOtherApps: true)
+        settingsWindow?.makeKeyAndOrderFront(nil)
+    }
+
+    private func makeSettingsWindow() -> NSWindow {
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 420, height: 180),
+                              styleMask: [.titled, .closable], backing: .buffered, defer: false)
+        window.title = localizedText("F5 Dictation Settings", "F5 听写设置", "F5 聽寫設定")
+        window.isReleasedWhenClosed = false
+        window.delegate = self
+
+        let checkbox = NSButton(checkboxWithTitle: localizedText("Show icon in the menu bar", "在菜单栏显示图标", "在選單列顯示圖示"),
+                                target: self, action: #selector(changeVisibility(_:)))
+        visibilityCheckbox = checkbox
+        let help = NSTextField(wrappingLabelWithString: localizedText(
+            "F5 keeps working when the icon is hidden. Open F5 Dictation from Applications to return to Settings.",
+            "隐藏图标后，F5 仍可听写。从「应用程序」打开「F5 听写」即可回到设置。",
+            "隱藏圖示後，F5 仍可聽寫。從「應用程式」開啟「F5 聽寫」即可回到設定。"))
+        help.textColor = .secondaryLabelColor
+        help.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
+        let label = NSTextField(labelWithString: localizedText("Dictation scope", "听写范围", "聽寫範圍"))
+        let picker = NSPopUpButton()
+        picker.addItems(withTitles: [scopedItem.title, globalItem.title])
+        picker.setAccessibilityLabel(label.stringValue)
+        picker.target = self
+        picker.action = #selector(changeScope(_:))
+        scopePicker = picker
+        let row = NSStackView(views: [label, picker])
+        row.spacing = 12
+        let permission = NSButton(title: permissionItem.title, target: self, action: #selector(openAccessibility))
+        permission.isHidden = permissionItem.isHidden
+        permissionButton = permission
+        let layout = NSStackView(views: [checkbox, help, row, permission])
+        layout.orientation = .vertical
+        layout.alignment = .leading
+        layout.spacing = 7
+        layout.setCustomSpacing(18, after: help)
+        let content = NSView()
+        content.addSubview(layout)
+        layout.translatesAutoresizingMaskIntoConstraints = false
+        NSLayoutConstraint.activate([
+            help.widthAnchor.constraint(equalToConstant: 350),
+            layout.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 24),
+            layout.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -24),
+            layout.topAnchor.constraint(equalTo: content.topAnchor, constant: 20),
+            layout.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: -20)
+        ])
+        window.contentView = content
+        window.setContentSize(content.fittingSize)
+        window.center()
+        return window
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        settingsWindow = nil
+    }
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        let event = NSAppleEventManager.shared().currentAppleEvent
+        guard !isIconVisible, !CommandLine.arguments.contains("--upgrade"),
+              event?.eventID == kAEOpenApplication,
+              event?.paramDescriptor(forKeyword: keyAEPropData)?.enumCodeValue != keyAELaunchedAsLogInItem else { return }
+        showPreferences()
+    }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        showPreferences()
+        return false
     }
 
     @objc private func openAccessibility() {

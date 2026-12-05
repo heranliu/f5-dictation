@@ -77,6 +77,28 @@ func testGlobalMenuPreference() {
     menu.performActionForItem(at: menu.index(of: scoped))
     precondition(defaults.string(forKey: "dictationMode") == "scoped")
     precondition(scoped.state == .on && global.state == .off && note.isHidden)
+
+    let preferences = menu.items.first { $0.action == NSSelectorFromString("showPreferences") }!
+    menu.performActionForItem(at: menu.index(of: preferences))
+    let title = localizedText("F5 Dictation Settings", "F5 听写设置", "F5 聽寫設定")
+    let window = NSApp.windows.first { $0.title == title }!
+    let stack = window.contentView!.subviews.compactMap { $0 as? NSStackView }.first!
+    let checkbox = stack.arrangedSubviews.first as! NSButton
+    precondition(defaults.showsMenuBarIcon && settings.isIconVisible && checkbox.state == .on)
+    checkbox.performClick(nil)
+    precondition(!defaults.showsMenuBarIcon && !settings.isIconVisible && window.isVisible)
+    window.close()
+    precondition(!window.isVisible)
+
+    // Reopen the running accessory through the same AppKit callback as Finder.
+    _ = settings.applicationShouldHandleReopen(NSApp, hasVisibleWindows: false)
+    let reopened = NSApp.windows.first { $0.title == title && $0.isVisible }!
+    let reopenedStack = reopened.contentView!.subviews.compactMap { $0 as? NSStackView }.first!
+    let restore = reopenedStack.arrangedSubviews.first as! NSButton
+    precondition(restore.state == .off && !settings.isIconVisible && defaults.dictationMode == .scoped)
+    restore.performClick(nil)
+    precondition(defaults.showsMenuBarIcon && settings.isIconVisible && restore.state == .on)
+    reopened.close()
 }
 
 NSApplication.shared.setActivationPolicy(.prohibited)
