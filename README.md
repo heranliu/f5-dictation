@@ -2,7 +2,9 @@
 
 English · [简体中文](README.zh-CN.md)
 
-Tap the microphone key on your Mac keyboard to start dictating in Codex or ChatGPT. Tap it again to finish. The transcript goes into the message box, where you can edit it before sending. In other apps and browser tabs, the key keeps its usual macOS behavior.
+When dictating prompts on the Mac, we often had to go back and fix words that macOS Dictation misheard. ChatGPT’s own dictation needed fewer corrections, and we wanted to use it with the same microphone key we already used on the Mac.
+
+In a Codex conversation or on the ChatGPT website, tap the microphone key to start the app’s own dictation. Tap it again to finish. The text appears in the message box for you to review and send. Elsewhere, the key keeps its usual macOS behavior.
 
 ## Where it works
 
@@ -46,10 +48,6 @@ F5 Dictation uses Accessibility to receive system keyboard events, identify the 
 ## Compatibility
 
 Foreground detection has been verified in Codex and Chrome. The URL and key-event checks have also been tested. Safari detection and the full physical-key recording cycle still need hands-on verification. The desktop mode check recognizes English and Chinese interface labels. If a tap has no effect, try the shortcut in the table directly. An app update or a custom binding can change it.
-
-## Related projects
-
-[Handy](https://github.com/cjpais/Handy) offers cross-platform, local speech transcription. [VoiceInk](https://github.com/Beingpax/VoiceInk) is a macOS dictation app with on-device models.
 
 ## License
 
