@@ -60,7 +60,7 @@ F5 听写通过「辅助功能」权限接收系统键盘事件、识别焦点�
 
 ## 欢迎贡献
 
-欢迎一起把 F5 听写适配到更多 AI 客户端，包括 Claude、Gemini、DeepSeek 的对话界面，以及 Claude Code、Google Antigravity（反重力）、dsh 等开发工具。
+欢迎一起把 F5 听写适配到更多 AI 客户端，包括 Claude、Gemini、DeepSeek 的对话界面，以及 Claude Code、Google Antigravity、dsh 等开发工具。
 
 如果你常用其中一款，可以先提一个 Issue，写明具体客户端，以及你平时如何在里面开始和结束听写。如果已经做了适配，欢迎提交 Pull Request，并附上简单的测试步骤，方便其他人验证两次按键能否开始和结束听写，以及切换到其他窗口后 F5 是否恢复原来的行为。
 
