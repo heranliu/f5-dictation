@@ -18,14 +18,12 @@ Use the physical key with the microphone symbol, usually in the F5 position. The
 
 ## Background resource use
 
-The original setup used a general-purpose macOS automation tool for the same F5 shortcut. We sampled each tool’s main process on the same MacBook Pro (M1 Pro, 16 GB RAM), with the shortcut enabled.
-
-| Metric | Previous setup | F5 Dictation | Decrease in this run |
+| Metric | Previous setup (general-purpose automation tool) | F5 Dictation | Decrease in this run |
 | --- | ---: | ---: | ---: |
 | Average CPU (100% = one core) | 0.33% | 0.07% | 0.26 percentage points |
 | Median resident memory (RSS) | 104.0 MiB | 56.3 MiB | 47.7 MiB (about 46%) |
 
-Each setup ran separately. We took seven readings with `ps` at five-second intervals over about 30 seconds. CPU usage is the change in process CPU time divided by elapsed time. These figures describe the background cost of the shortcut on this Mac.
+We enabled the same F5 shortcut in each setup and sampled each tool’s main process separately on the same Mac. We took seven readings with `ps` at five-second intervals over about 30 seconds. CPU usage is the change in process CPU time divided by elapsed time. These figures describe the background cost of the shortcut on this Mac.
 
 ## Build and run
 
@@ -59,6 +57,10 @@ F5 Dictation uses Accessibility to receive system keyboard events, identify the 
 ## Compatibility
 
 Foreground detection has been verified in Codex and Chrome. The URL and key-event checks have also been tested. Safari detection and the full physical-key recording cycle still need hands-on verification. The desktop mode check recognizes English and Chinese interface labels. If a tap has no effect, try the shortcut in the table directly. An app update or a custom binding can change it.
+
+## Contributing
+
+Would you like to use the microphone key with Claude, Gemini, or DeepSeek, or in a developer tool such as Claude Code, Google Antigravity, or dsh? Open an issue with the app or website you use and describe how you start and finish voice input there. Pull requests are welcome too. A useful test is to try both taps in the new client, then switch to another app or tab and check that the key still has its usual behavior.
 
 ## License
 
