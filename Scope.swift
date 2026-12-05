@@ -92,6 +92,7 @@ private func hasCodexTerminal(app: AXUIElement, query: AXQuery) -> Bool {
 }
 
 private let codexModeNames: Set<String> = ["Switch mode, current mode: Codex", "切换模式，当前模式：Codex", "切換模式，目前模式：Codex"]
+private let chatModeNames: Set<String> = ["Switch mode, current mode: ChatGPT", "切换模式，当前模式：ChatGPT", "切換模式，目前模式：ChatGPT"]
 private let homeNames: Set<String> = ["Home", "首页", "主页", "首頁", "主頁"]
 private let buttonRoles: Set<String> = ["AXButton", "AXMenuButton", "AXPopUpButton", "AXComboBox"]
 private let skipRoles: Set<String> = ["AXArticle", "AXList", "AXTable", "AXOutline", "AXTextArea", "AXTextField", "AXStaticText", "AXMenu", "AXMenuBar", "AXImage"]
@@ -114,7 +115,7 @@ private func showsCodexHome(_ home: AXUIElement, query: AXQuery) -> Bool {
     return false
 }
 
-private func showsCodexSidebar(window: AXUIElement, query: AXQuery) -> Bool {
+private func sidebarTarget(window: AXUIElement, query: AXQuery, includeChatGPT: Bool) -> DictationTarget? {
     var queue = [(window, false)]
     var index = 0
     while index < queue.count, index < 320, query.hasTime {
@@ -126,25 +127,74 @@ private func showsCodexSidebar(window: AXUIElement, query: AXQuery) -> Bool {
         if buttonRoles.contains(role) || role == "AXLink" {
             if sidebar {
                 let names = Set(query.values(node, ["AXTitle", "AXDescription"]).compactMap { $0 as? String })
-                if buttonRoles.contains(role), !codexModeNames.isDisjoint(with: names) { return true }
-                if role == "AXLink", !homeNames.isDisjoint(with: names), showsCodexHome(node, query: query) { return true }
+                if buttonRoles.contains(role) {
+                    if !codexModeNames.isDisjoint(with: names) { return .codex }
+                    if includeChatGPT, !chatModeNames.isDisjoint(with: names) { return .chat }
+                }
+                if role == "AXLink", !homeNames.isDisjoint(with: names), showsCodexHome(node, query: query) { return .codex }
             }
             continue
         }
         queue.append(contentsOf: query.children(node).prefix(64).map { ($0, sidebar) })
     }
+    return nil
+}
+
+// Inspect structural classes on the focus path. Do not read the user's draft.
+private func focusedDesktopComposer(app: AXUIElement, query: AXQuery) -> Bool {
+    var node = element(query.value(app, "AXFocusedUIElement"))
+    var inEditor = false
+    for _ in 0..<40 {
+        guard let current = node, query.hasTime else { return false }
+        let fields = query.values(current, ["AXRole", "AXDOMClassList", "AXParent"])
+        guard fields.count == 3, let role = fields[0] as? String, role != "AXWindow" else { return false }
+        let classes = fields[1] as? [String] ?? []
+        if role == "AXTextArea" && classes.contains("ProseMirror") { inEditor = true }
+        if inEditor && classes.contains(where: { $0.contains("--thread-composer-") }) { return true }
+        node = element(fields[2])
+    }
     return false
 }
 
-func targetShortcut() -> DictationTarget? {
+// A finish action may only press the explicit dictation control of the original
+// window or web area. The caller keeps that identity across focus changes.
+func finishComposerDictation(in original: AXUIElement, target: DictationTarget) -> Bool {
+    let query = AXQuery()
+    if target == .web {
+        guard query.value(original, "AXRole") as? String == "AXWebArea",
+              let url = urlValue(query.value(original, "AXURL")), isChatGPTWebURL(url) else { return false }
+    }
+    let stopNames: Set<String> = ["Stop dictation", "停止听写", "停止聽寫"]
+    var queue = [original]
+    var index = 0
+    while index < queue.count, index < 420, query.hasTime {
+        let current = queue[index]
+        index += 1
+        let fields = query.values(current, ["AXRole", "AXDOMIdentifier"])
+        guard fields.count == 2, let role = fields[0] as? String, !skipRoles.contains(role),
+              fields[1] as? String != "app-shell-sidebar" else { continue }
+        if role == "AXButton" {
+            let labels = query.values(current, ["AXTitle", "AXDescription", "AXEnabled"])
+            if labels.count == 3, labels[2] as? Bool == true,
+               labels.prefix(2).contains(where: { stopNames.contains($0 as? String ?? "") }) {
+                return AXUIElementPerformAction(current, kAXPressAction as CFString) == .success
+            }
+        } else if !buttonRoles.contains(role) && role != "AXLink" {
+            queue.append(contentsOf: query.children(current).prefix(64))
+        }
+    }
+    return false
+}
+
+func targetShortcut(includeChatGPT: Bool = false) -> DictationTarget? {
     guard let application = NSWorkspace.shared.frontmostApplication else { return nil }
-    let target = targetShortcut(in: application)
+    let target = targetShortcut(in: application, includeChatGPT: includeChatGPT)
     guard let target, NSWorkspace.shared.frontmostApplication?.processIdentifier == application.processIdentifier else { return nil }
     return target
 }
 
 // Also used by read-only diagnostics for an already-open app, without changing focus.
-func targetShortcut(in application: NSRunningApplication) -> DictationTarget? {
+func targetShortcut(in application: NSRunningApplication, includeChatGPT: Bool = false) -> DictationTarget? {
     guard let bundle = application.bundleIdentifier, ["com.openai.codex", "com.google.Chrome", "com.apple.Safari"].contains(bundle) else { return nil }
     let query = AXQuery()
     let app = AXUIElementCreateApplication(application.processIdentifier)
@@ -154,8 +204,16 @@ func targetShortcut(in application: NSRunningApplication) -> DictationTarget? {
 
     let target: DictationTarget
     if bundle == "com.openai.codex" {
-        guard hasCodexTerminal(app: app, query: query) || showsCodexSidebar(window: window, query: query) else { return nil }
-        target = .codex
+        if hasCodexTerminal(app: app, query: query) {
+            target = .codex
+        } else if includeChatGPT, focusedDesktopComposer(app: app, query: query) {
+            // The shared desktop composer also works with the sidebar collapsed.
+            target = .chat
+        } else if let found = sidebarTarget(window: window, query: query, includeChatGPT: includeChatGPT) {
+            target = found
+        } else {
+            return nil
+        }
     } else {
         guard isFocusedChatGPTPage(app: app, window: window, query: query) else { return nil }
         target = .web

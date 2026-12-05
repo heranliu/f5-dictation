@@ -1,42 +1,112 @@
 import AppKit
 
+let web = DictationRoute.composer(20, .web, AXUIElementCreateApplication(20))
+let chat = DictationRoute.composer(30, .chat, AXUIElementCreateApplication(30))
+let codex = DictationRoute.composer(30, .codex, AXUIElementCreateApplication(30))
 var mode = DictationMode.scoped
-var inScope = false
-var relayAvailable = false
-var globalPresses = 0
+var composer: DictationRoute?
+var recording: Bool? = false
+var stopControl = false
+var overlay = false
+var available = true
+var time: TimeInterval = 0
+var sent = [DictationRoute]()
+var finished = [DictationRoute]()
 var setupRequests = 0
-var composerPresses = 0
 var key = MicrophoneKey()
+var router = DictationRouter()
 
 func event(_ type: CGEventType, _ code: Int64 = 176, flags: CGEventFlags = [], repeatKey: Bool = false) -> Bool {
     key.consume(type: type, code: code, flags: flags, repeats: repeatKey) {
-        mode.handlePress(scoped: {
-            if inScope { composerPresses += 1 }
-            return inScope
-        }, global: {
-            if relayAvailable { globalPresses += 1 }
-            return relayAvailable
+        time += 2
+        return router.press(mode: mode, composer: composer, now: time, recording: { _ in recording },
+                            finishComposer: { prior in
+            guard case .composer = prior, stopControl else { return false }
+            finished.append(prior)
+            return true
+        }, globalRecorderVisible: { overlay }, send: { route in
+            if route == .global && !available { return false }
+            sent.append(route)
+            return true
         }, needsSetup: { setupRequests += 1 })
     }
 }
 
+func tap() { precondition(event(.keyDown) && event(.keyUp)) }
 precondition(!event(.keyDown) && !event(.keyUp))
-inScope = true
+composer = codex
 precondition(event(.keyDown) && event(.keyDown, repeatKey: true))
-inScope = false
-precondition(event(.keyUp) && composerPresses == 1)
-
+composer = nil
+precondition(event(.keyUp) && sent == [codex])
 mode = .global
-relayAvailable = true
-precondition(event(.keyDown) && event(.keyDown, repeatKey: true) && event(.keyUp))
-precondition(event(.keyDown) && event(.keyUp) && globalPresses == 2)
+tap()
+tap()
+precondition(sent.suffix(2) == [.global, .global])
 precondition(!event(.keyDown, 96) && !event(.keyUp, 96))
 precondition(!event(.keyDown, flags: .maskCommand) && !event(.keyUp))
-relayAvailable = false
-precondition(event(.keyDown) && event(.keyDown, repeatKey: true))
-mode = .scoped
-precondition(event(.keyUp) && !event(.keyDown) && !event(.keyUp))
-precondition(globalPresses == 2 && composerPresses == 1 && setupRequests == 1)
+
+// The global relay can be unavailable while a conversation's own dictation works.
+available = false
+composer = web
+tap()
+tap()
+composer = chat
+tap()
+precondition(sent.suffix(3) == [web, web, chat] && setupRequests == 0)
+
+// Stop the original conversation directly after a focus change.
+recording = true
+stopControl = true
+composer = nil
+let previousCount = sent.count
+tap()
+precondition(finished == [chat] && sent.count == previousCount)
+recording = false
+stopControl = false
+tap()
+precondition(setupRequests == 1)
+
+available = true
+tap()
+composer = codex
+recording = true
+overlay = true
+tap()
+precondition(sent.last == .global)
+overlay = false
+recording = false
+tap()
+precondition(sent.last == codex)
+
+// Finishing or cancelling in ChatGPT clears the ownership hint on the next F5.
+composer = nil
+tap()
+precondition(sent.last == .global)
+composer = web
+tap()
+precondition(sent.last == web)
+let beforeSwitch = sent.count
+recording = true
+composer = chat
+tap()
+precondition(sent.count == beforeSwitch) // Never toggle the new app while the browser is recording.
+recording = false
+tap()
+precondition(sent.last == chat)
+
+// An active microphone without the global overlay is ambiguous, e.g. the
+// recording UI is a pet panel. Do not start the foreground composer on that tap.
+composer = nil
+tap()
+composer = web
+recording = true
+overlay = false
+let beforeUnidentifiedRecorder = sent.count
+tap()
+precondition(sent.count == beforeUnidentifiedRecorder)
+recording = false
+tap()
+precondition(sent.last == web)
 
 func binding(_ json: String) -> Bool {
     GlobalRelay.matchesKeybindings(Data(json.utf8))

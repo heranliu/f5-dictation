@@ -33,10 +33,11 @@ if arguments.contains("--prepare") {
 }
 
 if arguments.contains("--scope") {
-    switch targetShortcut() {
+    switch targetShortcut(includeChatGPT: DictationMode.current == .global) {
     case .codex: print("Codex")
+    case .chat: print("ChatGPT desktop")
     case .web: print("ChatGPT web")
-    case nil: print("pass through")
+    case nil: print(DictationMode.current == .global ? "global dictation" : "pass through")
     }
     exit(0)
 }

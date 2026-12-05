@@ -11,7 +11,7 @@ Tap the microphone key to start dictating and tap it again to finish. By default
 Click the microphone and waveform icon in the Mac menu bar to choose a mode. The app remembers your selection.
 
 - **Only in ChatGPT Web and Codex** (default). The table below shows how the key works in each context.
-- **In all apps**. Both taps go to the ChatGPT desktop app’s global dictation shortcut. Place the cursor in an editable text field, tap F5 to speak, and tap it again to finish and insert the text.
+- **In all apps**. F5 uses the conversation’s microphone on recognized ChatGPT webpages and in recognized ChatGPT and Codex conversations in the desktop app. In other apps, place the cursor in a text field. The first tap starts ChatGPT’s global dictation and the second inserts the finished transcript.
 
 Choosing **In all apps** saves your preference immediately. If the menu shows **Waiting for ChatGPT’s global shortcut**, choose **Set Up Global Dictation…** to see its status. For first-time setup, open **Settings → Voice → Dictation** in ChatGPT and set **Single-tap shortcut** to **Control + Option + Shift + D (⌃⌥⇧D)**. Keep ChatGPT desktop running. On first use, it may ask for Microphone, Input Monitoring, and Accessibility permissions. Secure fields such as password boxes may restrict dictation.
 
@@ -33,9 +33,9 @@ Choose **Settings…** from the F5 menu and clear **Show icon in the menu bar**.
 
 ## See words while you speak
 
-In **Only in ChatGPT Web and Codex** mode, F5 starts the conversation’s built-in dictation. When Live Dictation is available, click the waveform while speaking to see the transcript. In the ChatGPT desktop app, enable **Settings → Voice → Dictation → Always show live transcription** to start each supported recording with the preview visible. These controls use the dictation included with ChatGPT and require no separate API key. [ChatGPT release notes](https://help.openai.com/en/articles/6825453-chatgpt-release-notes)
+In a ChatGPT conversation with Live Dictation, click the waveform while recording to show or hide the words as you speak. On the desktop app, **Settings → Voice → Dictation → Always show live transcription** opens the preview automatically in supported conversations. To check a particular conversation, start dictation from its microphone button and click the waveform. Desktop ChatGPT and Codex share the same composer dictation. In a recognized conversation, F5 starts the same recording as its microphone button. [ChatGPT release notes](https://help.openai.com/en/articles/6825453-chatgpt-release-notes)
 
-In **In all apps** mode, the current ChatGPT desktop app displays a waveform while recording and inserts the finished transcript into the active text field after the second tap.
+In other apps, such as Notes, ChatGPT’s global dictation shows a floating waveform and inserts the finished transcript after the second tap. The desktop preview setting applies to the conversation. Both paths use ChatGPT’s included dictation and require no separate API key.
 
 ## Background resource use
 
@@ -75,7 +75,7 @@ After replacing an installed build, run `open -g -n -a '/Applications/F5 听写.
 
 ## Permissions and audio
 
-F5 Dictation uses Accessibility to handle the microphone key and send shortcuts. The default mode checks the foreground interface on a key press. Global mode checks ChatGPT’s shortcut configuration and its running shortcut listener. The utility does not record keystrokes, access the clipboard, open the microphone, or make network requests. ChatGPT or Codex handles recording, transcription, and insertion under its own settings. [Keyboard event handling](Hotkey.swift) · [Global dictation handling](GlobalRelay.swift) · [OpenAI dictation FAQ](https://help.openai.com/en/articles/12168547-voice-dictation-faq)
+F5 Dictation uses Accessibility to handle the microphone key and send shortcuts. F5 checks the foreground interface on a key press. When the target changes between taps, F5 can ask macOS whether the previous app is using audio input. This check returns an activity flag and reads no audio samples. To start global dictation, F5 also checks ChatGPT’s shortcut configuration and its running shortcut listener. The utility does not record keystrokes, access the clipboard, open the microphone, or make network requests. ChatGPT or Codex handles recording, transcription, and insertion under its own settings. [Keyboard event handling](Hotkey.swift) · [Global dictation handling](GlobalRelay.swift) · [OpenAI dictation FAQ](https://help.openai.com/en/articles/12168547-voice-dictation-faq)
 
 ## Compatibility
 
