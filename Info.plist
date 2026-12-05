@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleName</key><string>F5 听写</string>
+    <key>CFBundleDisplayName</key><string>F5 听写</string>
+    <key>CFBundleIdentifier</key><string>local.fivekey.Dictation</string>
+    <key>CFBundleExecutable</key><string>F5Dictation</string>
+    <key>CFBundlePackageType</key><string>APPL</string>
+    <key>CFBundleShortVersionString</key><string>1.0</string>
+    <key>CFBundleVersion</key><string>1</string>
+    <key>LSUIElement</key><true/>
+    <key>LSMinimumSystemVersion</key><string>13.0</string>
+    <key>NSAccessibilityUsageDescription</key><string>识别当前应用与网页，并把麦克风 F5 转为对应的听写快捷键。</string>
+</dict>
+</plist>
